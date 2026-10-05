@@ -11,11 +11,13 @@ def test_health():
 
 
 def test_chat_streams_and_saves():
-    r = client.post("/chat", json={"message": "hello phase1"})
+    tok = client.post("/auth/login", json={"username": "employee", "password": "employee123"}).json()["access_token"]
+    h = {"Authorization": f"Bearer {tok}"}
+    r = client.post("/chat", json={"message": "hello phase1"}, headers=h)
     assert r.status_code == 200
     assert "data:" in r.text  # SSE tokens arrived
     # history endpoint returns saved messages
-    h = client.get("/chats/1")
+    h = client.get("/chats/1", headers=h)
     assert h.status_code == 200
     roles = [m["role"] for m in h.json()["messages"]]
     assert "user" in roles and "assistant" in roles

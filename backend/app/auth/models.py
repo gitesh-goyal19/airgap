@@ -1,0 +1,25 @@
+"""Phase 2: users/roles models + seed helper."""
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Table
+from sqlalchemy.orm import relationship
+from datetime import datetime, timezone
+from ..db.models import Base
+
+user_roles = Table(
+    "user_roles", Base.metadata,
+    Column("user_id", Integer, ForeignKey("users.id"), primary_key=True),
+    Column("role", String(50), ForeignKey("roles.name"), primary_key=True),
+)
+
+
+class Role(Base):
+    __tablename__ = "roles"
+    name = Column(String(50), primary_key=True)
+
+
+class User(Base):
+    __tablename__ = "users"
+    id = Column(Integer, primary_key=True)
+    username = Column(String(100), unique=True, nullable=False)
+    password_hash = Column(String(255), nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    roles = relationship("Role", secondary=user_roles, lazy="joined")

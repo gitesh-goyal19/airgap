@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 import httpx, json, os
 
 from ..db.models import get_db, Chat, Message
+from ..auth.security import current_user
 
 router = APIRouter()
 
@@ -44,7 +45,7 @@ async def stream_llm(prompt: str):
 
 
 @router.post("/chat")
-async def post_chat(body: ChatIn, db: Session = Depends(get_db)):
+async def post_chat(body: ChatIn, user: dict = Depends(current_user), db: Session = Depends(get_db)):
     if body.chat_id:
         chat = db.get(Chat, body.chat_id)
     else:
@@ -76,6 +77,6 @@ async def post_chat(body: ChatIn, db: Session = Depends(get_db)):
 
 
 @router.get("/chats/{chat_id}")
-def get_chat(chat_id: int, db: Session = Depends(get_db)):
+def get_chat(chat_id: int, user: dict = Depends(current_user), db: Session = Depends(get_db)):
     msgs = db.query(Message).filter(Message.chat_id == chat_id).order_by(Message.id).all()
     return {"chat_id": chat_id, "messages": [{"role": m.role, "content": m.content} for m in msgs]}
