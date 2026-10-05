@@ -57,6 +57,8 @@ async def post_chat(body: ChatIn, user: dict = Depends(current_user), db: Sessio
         db.refresh(chat)
     db.add(Message(chat_id=chat.id, role="user", content=body.message))
     db.commit()
+    from ..audit.models import record as audit_record
+    audit_record(db, user["sub"], "chat_request", {"chat_id": chat.id})
 
     full: list[str] = []
 
