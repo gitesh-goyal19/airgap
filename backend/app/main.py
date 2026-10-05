@@ -2,12 +2,14 @@ from fastapi import FastAPI
 from .db.models import init_db
 from .auth.models import User, Role  # noqa: F401 register tables
 from .audit.models import AuditLog  # noqa: F401 register tables
+from .agents.models import Run, ToolCall  # noqa: F401 register tables
 from .chat.router import router as chat_router
 from .auth.router import router as auth_router
 from .audit.router import router as audit_router
 from .sandbox.router import router as sandbox_router
+from .agents.router import router as agents_router
 
-app = FastAPI(title="airGap API (Phase 4)")
+app = FastAPI(title="airGap API (Phase 5)")
 init_db()
 
 
@@ -19,4 +21,5 @@ def health():
 app.include_router(auth_router)
 app.include_router(audit_router)
 app.include_router(sandbox_router)
+app.include_router(agents_router)
 app.include_router(chat_router)
