@@ -6,3 +6,5 @@ data/
 logs/
 *.pyc
 .DS_Store
+/workspace/
+airgap.db
