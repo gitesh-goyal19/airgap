@@ -14,10 +14,32 @@ def _in_workspace(path: str) -> str:
 
 
 def docs_search(query: str) -> dict:
-    """STUB until Phase 7 RAG. Returns placeholder; never real doc text."""
+    """Phase 7: real retrieval. NOTE: caller must pass user roles for filtering;
+    direct calls without roles see nothing (fail-closed)."""
+    return _docs_search_impl(query, roles=None)
+
+
+def _docs_search_impl(query: str, roles: list[str] | None) -> dict:
     if not query or len(query) > 500:
         raise ValueError("bad query")
-    return {"results": [], "note": "RAG lands in Phase 7"}
+    if not roles:
+        return {"results": [], "note": "no roles -> no access"}
+    from ..db.models import SessionLocal
+    from ..documents.models import Document, Chunk, embed, cosine
+    db = SessionLocal()
+    try:
+        docs = db.query(Document).all()
+        visible = {d.id: d for d in docs if set(roles) & set(d.allowed_roles.split(","))}
+        q = embed(query)
+        scored = []
+        for c in db.query(Chunk).filter(Chunk.document_id.in_(visible)).all() if visible else []:
+            vec = [float(x) for x in c.embedding.split()]
+            scored.append((cosine(q, vec), c))
+        scored.sort(key=lambda s: -s[0])
+        return {"results": [{"doc": visible[c.document_id].name,
+                             "text": c.text[:500]} for _, c in scored[:3]]}
+    finally:
+        db.close()
 
 
 def run_python(code: str) -> dict:

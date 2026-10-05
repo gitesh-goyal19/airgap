@@ -45,8 +45,27 @@ def run_agent(agent_id: str, body: RunIn, user: dict = Depends(current_user),
 
     def gen():
         yield f"data: {json.dumps({'run_id': run.id, 'step': 'start', 'agent': agent_id})}\n\n"
+        # Phase 6: high-risk tools pause for approval, never execute inline
+        if spec["risk"] == "high":
+            from ..approvals.models import Approval
+            a = Approval(run_id=run.id, tool=body.tool,
+                         args=json.dumps(body.args), requester=user["sub"])
+            db.add(a)
+            run.status = "awaiting_approval"
+            db.commit()
+            db.refresh(a)
+            record(db, user["sub"], "approval_requested",
+                   {"run_id": run.id, "approval_id": a.id, "tool": body.tool})
+            yield f"data: {json.dumps({'step': 'awaiting_approval', 'approval_id': a.id})}\n\n"
+            return
         try:
-            result = spec["fn"](**body.args)  # TypeError on bad args -> validated
+            # Untrusted-doc rule: retrieval filtered by caller roles; doc text
+            # can never grant tools or skip approvals (enforced by grant check above)
+            if body.tool == "docs_search":
+                from ..tools.registry import _docs_search_impl
+                result = _docs_search_impl(body.args.get("query", ""), user.get("roles", []))
+            else:
+                result = spec["fn"](**body.args)  # TypeError on bad args -> validated
         except TypeError as e:
             db.add(ToolCall(run_id=run.id, tool=body.tool, args=json.dumps(body.args),
                             result=json.dumps({"error": f"bad args: {e}"})))

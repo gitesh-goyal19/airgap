@@ -41,15 +41,22 @@ def test_run_steps_visible():
                     json={"tool": "write_file", "args": {"path": "note.txt", "content": "hello"}},
                     headers=h)
     import json
-    line = next(l for l in r.text.splitlines() if "run_id" in l).strip()
-    payload = line[len("data:"):].strip()
-    rid = json.loads(payload)["run_id"]
+    line = next(l for l in r.text.splitlines() if "awaiting_approval" in l).strip()
+    aid = json.loads(line[len("data:"):].strip())["approval_id"]
+    client.post(f"/approvals/{aid}/approve", headers=login("admin"))
+    start = next(l for l in r.text.splitlines() if "run_id" in l).strip()
+    rid = json.loads(start[len("data:"):].strip())["run_id"]
     d = client.get(f"/agents/runs/{rid}", headers=h).json()
     assert d["status"] == "completed" and d["steps"][0]["tool"] == "write_file"
 
 
 def test_path_escape_blocked():
+    import json
     r = client.post("/agents/files/run",
                     json={"tool": "write_file", "args": {"path": "../../evil", "content": "x"}},
                     headers=login("manager"))
-    assert "escapes workspace" in r.text
+    # high-risk pauses first; the escape is rejected at approval-execution time
+    line = next(l for l in r.text.splitlines() if "awaiting_approval" in l).strip()
+    aid = json.loads(line[len("data:"):].strip())["approval_id"]
+    res = client.post(f"/approvals/{aid}/approve", headers=login("admin")).json()
+    assert "escapes workspace" in json.dumps(res)

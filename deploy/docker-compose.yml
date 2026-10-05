@@ -1,0 +1,47 @@
+services:
+  proxy:
+    image: caddy:2-alpine
+    ports:
+      - "443:443"
+      - "80:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    networks:
+      - edge
+      - internal
+  backend:
+    build: ../backend
+    environment:
+      DATABASE_URL: postgresql://airgap:airgap@db:5432/airgap
+      LLM_BASE_URL: http://model:11434/v1
+      LLM_MODEL: ${LLM_MODEL:-llama3.1:8b}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      AIRGAP_MODE: local_only
+    networks:
+      - internal
+    depends_on:
+      - db
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_PASSWORD: airgap
+      POSTGRES_USER: airgap
+      POSTGRES_DB: airgap
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init_db.sql:/docker-entrypoint-initdb.d/init_db.sql:ro
+    networks:
+      - internal
+  model:
+    image: ollama/ollama:latest
+    volumes:
+      - models:/root/.ollama
+    networks:
+      - internal
+networks:
+  edge:
+  internal:
+    internal: true
+volumes:
+  pgdata:
+  models:
