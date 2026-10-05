@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+pydantic-ai
+sqlalchemy
+psycopg
+pgvector
+docker
+pytest
+httpx
