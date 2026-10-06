@@ -3,11 +3,11 @@
 set -e
 cd "$(dirname "$0")/.."
 echo "== backend health (via internal network) =="
-docker compose -f deploy/docker-compose.yml exec backend python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/health').read().decode())"
+docker compose -f deploy/docker-compose.yml exec -T backend python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/health').read().decode())"
 echo; echo "== model present =="
-docker compose -f deploy/docker-compose.yml exec model ollama list
+docker compose -f deploy/docker-compose.yml exec -T model ollama list
 echo; echo "== outside egress from backend must FAIL =="
-if docker compose -f deploy/docker-compose.yml exec backend python -c "import urllib.request; urllib.request.urlopen('https://example.com', timeout=8)" 2>/dev/null; then
+if docker compose -f deploy/docker-compose.yml exec -T backend python -c "import urllib.request; urllib.request.urlopen('https://example.com', timeout=8)" >/dev/null 2>&1; then
   echo "FAIL: backend reached the internet"; exit 1
 else
   echo "PASS: no outside egress from backend"
