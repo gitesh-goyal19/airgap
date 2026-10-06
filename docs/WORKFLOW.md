@@ -142,16 +142,16 @@ Router/orchestrator agent, SSO, desktop wrapper (Tauri), Monaco editor page, ful
 
 | Phase | Name | Status |
 | --- | --- | --- |
-| 0 | Research spike | \[ \] |
-| 1 | Foundation and chat | \[ \] |
-| 2 | Login and roles | \[ \] |
-| 3 | Audit log | \[ \] |
-| 4 | Sandbox | \[ \] |
-| 5 | Agents and tools | \[ \] |
-| 6 | Approvals | \[ \] |
-| 7 | Documents and RAG | \[ \] |
-| 8 | Air-gap packaging | \[ \] |
-| 9 | Developer gateway | \[ \] |
+| 0 | Research spike | [x] |
+| 1 | Foundation and chat | [x] |
+| 2 | Login and roles | [x] |
+| 3 | Audit log | [x] |
+| 4 | Sandbox | [x] |
+| 5 | Agents and tools | [x] |
+| 6 | Approvals | [x] |
+| 7 | Documents and RAG | [x] |
+| 8 | Air-gap packaging | [x] |
+| 9 | Developer gateway | [x] |
 
 ## 10. Prompt for an AI coding assistant
 
