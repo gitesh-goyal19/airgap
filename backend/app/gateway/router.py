@@ -12,7 +12,7 @@ from ..audit.models import record
 from .models import ApiToken, mint
 
 router = APIRouter(prefix="/v1")
-ALLOWLIST = {"admin": ["llama3.1:8b"], "manager": ["llama3.1:8b"], "employee": ["llama3.1:8b"]}
+ALLOWLIST = {"admin": ["llama3.1:8b"], "employee": ["llama3.1:8b"]}
 _hits: dict[str, list[float]] = defaultdict(list)
 
 

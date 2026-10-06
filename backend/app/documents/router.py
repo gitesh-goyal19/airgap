@@ -8,7 +8,7 @@ from ..audit.models import record
 from .models import Document, Chunk, embed, cosine
 
 router = APIRouter()
-_admin = require_role("admin", "manager")
+_admin = require_role("admin")
 
 
 def chunk_text(text: str, size: int = 800) -> list[str]:
@@ -17,7 +17,7 @@ def chunk_text(text: str, size: int = 800) -> list[str]:
 
 @router.post("/documents/upload")
 async def upload(file: UploadFile = File(...),
-                 allowed_roles: str = Form("admin,manager,employee"),
+                 allowed_roles: str = Form("admin,employee"),
                  user: dict = Depends(_admin), db: Session = Depends(get_db)):
     raw = (await file.read()).decode("utf-8", errors="ignore")[:200000]
     doc = Document(name=file.filename or "untitled", allowed_roles=allowed_roles)

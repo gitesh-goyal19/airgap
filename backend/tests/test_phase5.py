@@ -9,6 +9,16 @@ def login(u):
     return {"Authorization": f"Bearer {client.post('/auth/login', json={'username': u, 'password': f'{u}123'}).json()['access_token']}"}
 
 
+def requester():
+    """Second admin: files agent is admin-only, and the requester can never
+    approve their own request, so approval tests need two admins."""
+    client.post("/auth/users",
+                json={"username": "helper_admin", "password": "helper_admin123",
+                      "roles": ["admin"]},
+                headers=login("admin"))
+    return login("helper_admin")
+
+
 def test_employee_cannot_use_files_agent():
     r = client.post("/agents/files/run", json={"tool": "write_file", "args": {"path": "x", "content": "y"}},
                     headers=login("employee"))
@@ -36,7 +46,7 @@ def test_code_run_streams_and_audits():
 
 
 def test_run_steps_visible():
-    h = login("manager")
+    h = requester()
     r = client.post("/agents/files/run",
                     json={"tool": "write_file", "args": {"path": "note.txt", "content": "hello"}},
                     headers=h)
@@ -54,7 +64,7 @@ def test_path_escape_blocked():
     import json
     r = client.post("/agents/files/run",
                     json={"tool": "write_file", "args": {"path": "../../evil", "content": "x"}},
-                    headers=login("manager"))
+                    headers=requester())
     # high-risk pauses first; the escape is rejected at approval-execution time
     line = next(l for l in r.text.splitlines() if "awaiting_approval" in l).strip()
     aid = json.loads(line[len("data:"):].strip())["approval_id"]

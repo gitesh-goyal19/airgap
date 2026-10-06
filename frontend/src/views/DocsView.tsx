@@ -9,13 +9,13 @@ interface Hit {
 
 export default function DocsView({ sess }: { sess: Session }) {
   const [file, setFile] = useState<File | null>(null);
-  const [roles, setRoles] = useState("admin,manager,employee");
+  const [roles, setRoles] = useState("admin,employee");
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<Hit[]>([]);
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
 
-  const canUpload = sess.roles.includes("admin") || sess.roles.includes("manager");
+  const canUpload = sess.roles.includes("admin");
 
   async function upload() {
     if (!file) return;

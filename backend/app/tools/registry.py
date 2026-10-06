@@ -73,9 +73,9 @@ TOOLS = {
     "delete_file": {"fn": delete_file, "risk": "high"},
 }
 
-# Agent -> allowed tools + allowed roles (stub data per workflow)
+# Agent -> allowed tools + allowed roles (admin governs, employee uses)
 AGENTS = {
-    "docs": {"tools": ["docs_search"], "roles": ["admin", "manager", "employee"]},
-    "code": {"tools": ["run_python"], "roles": ["admin", "manager", "employee"]},
-    "files": {"tools": ["write_file", "delete_file"], "roles": ["admin", "manager"]},
+    "docs": {"tools": ["docs_search"], "roles": ["admin", "employee"]},
+    "code": {"tools": ["run_python"], "roles": ["admin", "employee"]},
+    "files": {"tools": ["write_file", "delete_file"], "roles": ["admin"]},
 }

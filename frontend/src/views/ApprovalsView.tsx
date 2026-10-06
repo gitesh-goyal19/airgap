@@ -38,11 +38,11 @@ export default function ApprovalsView({ sess }: { sess: Session }) {
     }
   }
 
-  if (!sess.roles.includes("manager") && !sess.roles.includes("admin")) {
+  if (!sess.roles.includes("admin")) {
     return (
       <div>
         <h2>Approvals</h2>
-        <p className="muted">Requires manager or admin role. You are: {sess.roles.join(", ") || "(none)"}.</p>
+        <p className="muted">Requires admin role. You are: {sess.roles.join(", ") || "(none)"}.</p>
       </div>
     );
   }

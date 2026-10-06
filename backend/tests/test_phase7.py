@@ -12,7 +12,7 @@ def login(u):
 def test_upload_search_cited():
     h = login("admin")
     r = client.post("/documents/upload", files={"file": ("sop.txt", "Reactor pressure limit is 12 bar. Never exceed.")},
-                    data={"allowed_roles": "admin,manager,employee"}, headers=h)
+                    data={"allowed_roles": "admin,employee"}, headers=h)
     assert r.status_code == 200
     s = client.post("/documents/search", json={"query": "reactor pressure limit"},
                     headers=login("employee")).json()

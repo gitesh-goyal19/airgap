@@ -1,4 +1,4 @@
-"""Phase 6: approval queue + decide endpoints. Manager/admin only, never self."""
+"""Phase 6: approval queue + decide endpoints. Admin only, never self."""
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
@@ -11,11 +11,11 @@ from ..tools.registry import TOOLS
 from .models import Approval
 
 router = APIRouter()
-_manager = require_role("manager", "admin")
+_admin = require_role("admin")
 
 
 @router.get("/approvals")
-def pending(user: dict = Depends(_manager), db: Session = Depends(get_db)):
+def pending(user: dict = Depends(_admin), db: Session = Depends(get_db)):
     rows = db.query(Approval).filter(Approval.status == "pending").order_by(Approval.id).all()
     return [{"id": r.id, "run_id": r.run_id, "tool": r.tool, "args": r.args,
              "requester": r.requester} for r in rows]
@@ -49,10 +49,10 @@ def _decide(approval_id: int, verdict: str, user: dict, db: Session):
 
 
 @router.post("/approvals/{approval_id}/approve")
-def approve(approval_id: int, user: dict = Depends(_manager), db: Session = Depends(get_db)):
+def approve(approval_id: int, user: dict = Depends(_admin), db: Session = Depends(get_db)):
     return _decide(approval_id, "approved", user, db)
 
 
 @router.post("/approvals/{approval_id}/reject")
-def reject(approval_id: int, user: dict = Depends(_manager), db: Session = Depends(get_db)):
+def reject(approval_id: int, user: dict = Depends(_admin), db: Session = Depends(get_db)):
     return _decide(approval_id, "rejected", user, db)

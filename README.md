@@ -6,7 +6,7 @@ Roles, sandboxing, approvals, audit log. No data leaves the building.
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt
-PYTHONPATH=. .venv/bin/python scripts/seed.py   # admin/manager/employee (+123)
+PYTHONPATH=. .venv/bin/python scripts/seed.py   # admin/admin123, employee/employee123
 PYTHONPATH=. .venv/bin/python -m pytest backend/tests/ -q
 .venv/bin/uvicorn backend.app.main:app --port 8000
 ```
@@ -18,8 +18,8 @@ npm --prefix frontend install
 npm --prefix frontend run dev   # http://localhost:5173, proxies API on :8000
 ```
 
-Seeded logins: admin/admin123 · manager/manager123 · employee/employee123.
-Role-gated tabs (Approvals needs manager/admin, Audit needs admin) mirror
+Seeded logins: admin/admin123 (full access, manages users) · employee/employee123.
+Role-gated tabs (Approvals, Audit, Users need admin) mirror
 server-side enforcement. Or call `POST /chat` (SSE) with a `POST /auth/login` JWT.
 
 ## Production (air-gap, needs Docker Desktop)

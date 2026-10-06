@@ -7,17 +7,19 @@ import ApprovalsView from "./views/ApprovalsView";
 import DocsView from "./views/DocsView";
 import SandboxView from "./views/SandboxView";
 import AuditView from "./views/AuditView";
+import UsersView from "./views/UsersView";
 import "./styles.css";
 
-type Tab = "chat" | "agents" | "approvals" | "docs" | "sandbox" | "audit";
+type Tab = "chat" | "agents" | "approvals" | "docs" | "sandbox" | "audit" | "users";
 
-const TABS: { id: Tab; label: string; roles?: string[] }[] = [
-  { id: "chat", label: "Chat" },
-  { id: "agents", label: "Agents" },
-  { id: "approvals", label: "Approvals", roles: ["manager", "admin"] },
-  { id: "docs", label: "Documents" },
-  { id: "sandbox", label: "Sandbox" },
-  { id: "audit", label: "Audit", roles: ["admin"] },
+const TABS: { id: Tab; label: string; icon: string; roles?: string[] }[] = [
+  { id: "chat", label: "Chat", icon: "💬" },
+  { id: "agents", label: "Agents", icon: "🤖" },
+  { id: "approvals", label: "Approvals", icon: "✅", roles: ["admin"] },
+  { id: "docs", label: "Documents", icon: "📄" },
+  { id: "sandbox", label: "Sandbox", icon: "🧪" },
+  { id: "audit", label: "Audit", icon: "📜", roles: ["admin"] },
+  { id: "users", label: "Users", icon: "👥", roles: ["admin"] },
 ];
 
 export default function App() {
@@ -31,32 +33,36 @@ export default function App() {
     setSess(null);
   }
 
+  const isAdmin = sess.roles.includes("admin");
+
   return (
-    <div className="app">
-      <header className="topbar">
-        <strong>airGap</strong>
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="brand">◼ airGap</div>
         <nav>
           {TABS.map((t) => {
             const locked = t.roles && !t.roles.some((r) => sess.roles.includes(r));
+            if (locked) return null;
             return (
               <button
                 key={t.id}
                 className={tab === t.id ? "active" : ""}
-                disabled={locked}
-                title={locked ? `Requires ${t.roles!.join("/")} role` : t.label}
                 onClick={() => setTab(t.id)}
               >
-                {t.label}
-                {locked ? " 🔒" : ""}
+                <span>{t.icon}</span> {t.label}
               </button>
             );
           })}
         </nav>
-        <span className="muted">
-          {sess.username} ({sess.roles.join(", ")})
-        </span>
-        <button onClick={logout}>Sign out</button>
-      </header>
+        <div className="me">
+          <span className={`dot ${isAdmin ? "admin" : "emp"}`} />
+          <div>
+            <div className="name">{sess.username}</div>
+            <div className="muted small">{sess.roles.join(", ")}</div>
+          </div>
+          <button className="link" onClick={logout} title="Sign out">⏻</button>
+        </div>
+      </aside>
       <main>
         {tab === "chat" && <ChatView sess={sess} />}
         {tab === "agents" && <AgentsView sess={sess} />}
@@ -64,6 +70,7 @@ export default function App() {
         {tab === "docs" && <DocsView sess={sess} />}
         {tab === "sandbox" && <SandboxView sess={sess} />}
         {tab === "audit" && <AuditView sess={sess} />}
+        {tab === "users" && <UsersView sess={sess} />}
       </main>
     </div>
   );

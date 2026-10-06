@@ -44,7 +44,7 @@ export default function Login({ onLogin }: { onLogin: (s: Session) => void }) {
         </label>
         {error && <p className="error">{error}</p>}
         <button type="submit">Sign in</button>
-        <p className="muted small">Seeded: admin/admin123 · manager/manager123 · employee/employee123</p>
+        <p className="muted small">Seeded: admin/admin123 · employee/employee123</p>
       </form>
     </div>
   );

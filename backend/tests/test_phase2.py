@@ -40,3 +40,41 @@ def test_passwords_hashed():
 def test_chat_needs_auth_but_works_with_token():
     r = client.post("/chat", json={"message": "hello phase2"}, headers=auth("employee"))
     assert r.status_code == 200 and "data:" in r.text
+
+
+def test_admin_can_create_list_delete_user():
+    admin = auth("admin")
+    # create
+    r = client.post("/auth/users",
+                    json={"username": "temp_emp", "password": "temp_emp123",
+                          "roles": ["employee"]}, headers=admin)
+    assert r.status_code == 200, r.text
+    # new user can log in
+    assert client.post("/auth/login",
+                       json={"username": "temp_emp",
+                             "password": "temp_emp123"}).status_code == 200
+    # listed
+    users = client.get("/auth/users", headers=admin).json()
+    assert any(u["username"] == "temp_emp" for u in users)
+    # invalid role rejected
+    bad = client.post("/auth/users",
+                      json={"username": "x", "password": "x1234",
+                            "roles": ["manager"]}, headers=admin)
+    assert bad.status_code == 400
+    # delete
+    assert client.delete("/auth/users/temp_emp", headers=admin).status_code == 200
+    assert client.post("/auth/login",
+                       json={"username": "temp_emp",
+                             "password": "temp_emp123"}).status_code == 401
+
+
+def test_employee_cannot_manage_users():
+    emp = auth("employee")
+    assert client.get("/auth/users", headers=emp).status_code == 403
+    assert client.post("/auth/users",
+                       json={"username": "y", "password": "y1234"},
+                       headers=emp).status_code == 403
+
+
+def test_admin_cannot_delete_self():
+    assert client.delete("/auth/users/admin", headers=auth("admin")).status_code == 400

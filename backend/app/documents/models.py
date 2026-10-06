@@ -10,7 +10,7 @@ class Document(Base):
     __tablename__ = "documents"
     id = Column(Integer, primary_key=True)
     name = Column(String(200), nullable=False)
-    allowed_roles = Column(String(200), default="admin,manager,employee")
+    allowed_roles = Column(String(200), default="admin,employee")
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
