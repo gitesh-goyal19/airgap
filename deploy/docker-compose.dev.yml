@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: airgap
       POSTGRES_DB: airgap
     ports:
-      - "5432:5432"
+      - "5433:5432"  # 5433: local brew postgres already owns 5432 on this Mac
     volumes:
       - pgdata:/var/lib/postgresql/data
 volumes:

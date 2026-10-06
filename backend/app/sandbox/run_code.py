@@ -28,24 +28,41 @@ def run_code_docker(code: str, timeout_s: int = TIMEOUT_DEFAULT) -> dict:
     import docker
     client = docker.from_env()
     t0 = time.time()
+    container = None
     try:
-        out = client.containers.run(
+        container = client.containers.run(
             DOCKER_IMAGE, ["python", "-c", code],
             network_mode="none", mem_limit=MEM_LIMIT, nano_cpus=1_000_000_000,
             pids_limit=100, read_only=True,
             tmpfs={"/scratch": "size=64m,mode=1777"},
             cap_drop=["ALL"], security_opt=["no-new-privileges"], user="1000",
-            remove=True, stdout=True, stderr=True,
+            remove=False, detach=True, stdout=True, stderr=True,
         )
-        return {"exit_code": 0, "stdout": out.decode()[:4000], "stderr": "",
-                "duration_ms": int((time.time() - t0) * 1000), "timed_out": False,
+        try:
+            wait = container.wait(timeout=timeout_s)
+            exit_code = wait.get("StatusCode", 1)
+            timed_out = False
+        except Exception:
+            container.kill()  # wall-clock timeout -> kill runaway
+            exit_code, timed_out = 124, True
+        try:
+            out = container.logs(stdout=True, stderr=False).decode()[:4000]
+            err = container.logs(stdout=False, stderr=True).decode()[:2000]
+        except Exception:
+            out, err = "", ""
+        return {"exit_code": exit_code, "stdout": out, "stderr": err,
+                "duration_ms": int((time.time() - t0) * 1000), "timed_out": timed_out,
                 "backend": "docker"}
     except Exception as e:
-        msg = str(e).lower()
-        return {"exit_code": 124 if "timeout" in msg else 1, "stdout": "",
-                "stderr": str(e)[:2000],
+        return {"exit_code": 1, "stdout": "", "stderr": str(e)[:2000],
                 "duration_ms": int((time.time() - t0) * 1000),
-                "timed_out": "timeout" in msg, "backend": "docker"}
+                "timed_out": False, "backend": "docker"}
+    finally:
+        if container is not None:
+            try:
+                container.remove(force=True)
+            except Exception:
+                pass
 
 
 def _limit_resources():

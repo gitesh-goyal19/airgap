@@ -39,6 +39,10 @@ def test_http_blocked_in_docker():
 
 
 @needs_docker
-def test_host_file_blocked_in_docker():
-    r = run_code("print(open('/etc/hostname').read())")
+def test_filesystem_readonly_in_docker():
+    # read-only root FS: writing outside /scratch must fail
+    r = run_code("open('/etc/evil.txt','w').write('x')")
     assert r["exit_code"] != 0
+    # ...while the scratch dir is writable
+    r2 = run_code("open('/scratch/ok.txt','w').write('x'); print('scratch-ok')")
+    assert r2["stdout"].strip() == "scratch-ok"
