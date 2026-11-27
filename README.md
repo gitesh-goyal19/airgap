@@ -46,3 +46,4 @@ Only `proxy` is exposed. `backend/db/model` live on `internal: true`.
 
 `backend/app/{auth,chat,audit,sandbox,agents,tools,approvals,documents,gateway}`
 `deploy/docker-compose.yml` + `Caddyfile` + `init_db.sql`
+# airgap
