@@ -17,6 +17,16 @@ services:
       LLM_MODEL: ${LLM_MODEL:-llama3.1:8b}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
       AIRGAP_MODE: local_only
+      WORKSPACES_ROOT: /data/workspaces
+      WORKSPACE_MAX_FILE_KB: ${WORKSPACE_MAX_FILE_KB:-1024}
+      WORKSPACE_MAX_FILES: ${WORKSPACE_MAX_FILES:-2000}
+      WORKSPACE_MAX_PER_USER: ${WORKSPACE_MAX_PER_USER:-10}
+      WORKSPACE_MAX_PATH_LEN: ${WORKSPACE_MAX_PATH_LEN:-512}
+      WORKSPACE_MAX_DEPTH: ${WORKSPACE_MAX_DEPTH:-20}
+      CODE_CONTEXT_MAX_CHARS: ${CODE_CONTEXT_MAX_CHARS:-12000}
+      CODE_HISTORY_MAX_MESSAGES: ${CODE_HISTORY_MAX_MESSAGES:-20}
+    volumes:
+      - workspaces:/data/workspaces
     networks:
       - internal
     depends_on:
@@ -45,3 +55,4 @@ networks:
 volumes:
   pgdata:
   models:
+  workspaces:
