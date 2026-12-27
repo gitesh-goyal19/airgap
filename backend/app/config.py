@@ -1,4 +1,5 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import model_validator
 
 
 class Settings(BaseSettings):
@@ -9,8 +10,40 @@ class Settings(BaseSettings):
     AIRGAP_MODE: str = "local_only"
     SANDBOX_TIMEOUT_S: int = 10
 
-    class Config:
-        env_file = ".env"
+    WORKSPACES_ROOT: str = "./workspaces_data"
+    AGENT_WORKSPACE: str = "./workspace"
+    WORKSPACE_MAX_FILE_KB: int = 1024
+    WORKSPACE_MAX_FILES: int = 2000
+    WORKSPACE_MAX_PER_USER: int = 10
+    WORKSPACE_MAX_PATH_LEN: int = 512
+    WORKSPACE_MAX_DEPTH: int = 20
+    CODE_CONTEXT_MAX_CHARS: int = 12000
+    CODE_HISTORY_MAX_MESSAGES: int = 20
+    CODE_MAX_MESSAGE_CHARS: int = 8000
+    CODE_MAX_STREAMS_PER_USER: int = 1
+    CODE_UPSTREAM_TIMEOUT_S: int = 30
+    # Auth / refresh token settings
+    ACCESS_TOKEN_MINUTES: int = 15
+    ACCESS_TOKEN_SECONDS: int | None = None  # test override (minutes take precedence when unset)
+    REFRESH_ABSOLUTE_HOURS: int = 8
+    COOKIE_SECURE: bool = False
+
+    @model_validator(mode="after")
+    def _guard_workspaces_root(self):
+        import os
+        root = os.path.realpath(self.WORKSPACES_ROOT)
+        agent_ws = os.path.realpath(self.AGENT_WORKSPACE)
+        here = os.path.realpath(".")
+        for guarded in ("backend", "frontend"):
+            inside = os.path.realpath(os.path.join(here, guarded))
+            if root == inside or root.startswith(inside + os.sep):
+                raise ValueError(
+                    f"WORKSPACES_ROOT ({self.WORKSPACES_ROOT}) must be OUTSIDE the {guarded}/ tree")
+        if root == agent_ws:
+            raise ValueError("WORKSPACES_ROOT must differ from AGENT_WORKSPACE")
+        return self
+
+    model_config = SettingsConfigDict(env_file=".env")
 
 
 settings = Settings()

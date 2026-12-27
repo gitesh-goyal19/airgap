@@ -1,7 +1,8 @@
 """Phase 3: append-only audit log + hash chain (prev_hash)."""
 from sqlalchemy import Column, Integer, String, Text, DateTime
-from datetime import datetime, timezone
+from sqlalchemy import text
 from sqlalchemy.orm import Session
+from datetime import datetime, timezone
 import hashlib, json
 from ..db.models import Base
 
@@ -22,9 +23,24 @@ def _hash(prev: str, user: str | None, action: str, details: str) -> str:
 
 
 def record(db: Session, user: str | None, action: str, details: dict | None = None):
-    last = db.query(AuditLog).order_by(AuditLog.id.desc()).first()
-    prev = last.row_hash if last else "GENESIS"
-    det = json.dumps(details or {})
-    db.add(AuditLog(user_id=user, action=action, details=det,
-                    prev_hash=prev, row_hash=_hash(prev, user or "", action, det)))
+    # Commit the caller's pending changes first, leaving the connection clean.
     db.commit()
+    try:
+        # Serialize writers so two concurrent record() calls cannot read the same
+        # last row_hash and fork the chain. Lock is inside try so rollback covers
+        # a failed lock acquisition.
+        dialect = db.get_bind().dialect.name
+        if dialect == "sqlite":
+            db.execute(text("BEGIN IMMEDIATE"))
+        else:
+            # Postgres branch — not run in this environment (no Postgres available).
+            db.execute(text("SELECT pg_advisory_xact_lock(424242)"))
+        last = db.query(AuditLog).order_by(AuditLog.id.desc()).first()
+        prev = last.row_hash if last else "GENESIS"
+        det = json.dumps(details or {})
+        db.add(AuditLog(user_id=user, action=action, details=det,
+                        prev_hash=prev, row_hash=_hash(prev, user or "", action, det)))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
