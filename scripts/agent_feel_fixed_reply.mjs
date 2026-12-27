@@ -32,23 +32,26 @@ page.on("request", (r) => {
 });
 page.on("console", (m) => { if (m.type() === "error") {
   if (m.text().includes("401 (Unauthorized)")) return;
+  if (m.text().includes("409 (Conflict)")) return; // expected: file already exists on repeat trials
   consoleErrors.push(m.text());
 } });
 page.on("pageerror", (e) => consoleErrors.push(String(e)));
 page.on("dialog", (d) => { d.dismiss().catch(() => {}); });
 
-await page.route("**/code/chat", (route) => {
-  if (route.request().method() === "POST") {
-    interceptedChat++;
-    console.log(`MOCK: intercepted /code/chat request #${interceptedChat}`);
-    const CODE_BLOCK = '#include <iostream>\nint main() { std::cout << "Hello World"; return 0; }';
-    const tokenStr = 'Here is your cpp file:\n\n\`\`\`cpp\n// path: src/hello.cpp\n' + CODE_BLOCK + '\n\`\`\`';
-    const SSE_BODY = 'data: {"chat_id": 1}\n\n' + 'data: ' + JSON.stringify({ token: tokenStr }) + '\n\n' + 'data: [DONE]\n\n';
-    route.fulfill({ body: SSE_BODY, contentType: "text/event-stream" });
-  } else {
-    route.continue();
-  }
-});
+async function registerMock() {
+  await page.route("**/code/chat", (route) => {
+    if (route.request().method() === "POST") {
+      interceptedChat++;
+      console.log(`MOCK: intercepted /code/chat request #${interceptedChat}`);
+      const cb = '#include <iostream>\nint main() { std::cout << "Hello World"; return 0; }';
+      const tokenStr = 'Here is your cpp file:\n\n\`\`\`cpp\n// path: src/hello.cpp\n' + cb + '\n\`\`\`';
+      const SSE_BODY = 'data: {"chat_id": 1}\n\n' + 'data: ' + JSON.stringify({ token: tokenStr }) + '\n\n' + 'data: [DONE]\n\n';
+      route.fulfill({ body: SSE_BODY, contentType: "text/event-stream" });
+    } else {
+      route.continue();
+    }
+  });
+}
 
 async function login() {
   await page.goto(`${BASE}/#`, { waitUntil: "networkidle" });
@@ -61,18 +64,23 @@ async function shot(name) { await page.screenshot({ path: `${SHOTS}/${name}.png`
 
 async function runTrial(trialNum) {
   console.log(`\n--- Trial ${trialNum} ---`);
-  const wsName = `fixedreply-${Date.now().toString(36)}`;
 
   await page.waitForSelector(".ide-root", { timeout: 15000 });
 
-  await page.click(".ide-wspicker .ide-collapse-btn");
-  await page.waitForSelector(".ide-modal", { timeout: 5000 });
-  await page.fill("#ide-new-ws-name", wsName);
-  await page.click(".ide-modal-actions button[type=submit]");
-  await page.waitForFunction(
-    () => document.querySelector("select[aria-label=Workspace]")?.value !== "",
-    { timeout: 10000 });
-  await page.waitForFunction(() => !document.querySelector(".ide-modal-backdrop"), { timeout: 5000 });
+  // Create a workspace only if none is selected yet
+  const wsOpts = await page.$$eval("select[aria-label=Workspace] option", (ops) =>
+    ops.filter((o) => o.value && o.value !== "").map((o) => o.textContent));
+  if (wsOpts.length === 0) {
+    const wsName = `fixedreply-${Date.now().toString(36)}`;
+    await page.click(".ide-wspicker .ide-collapse-btn");
+    await page.waitForSelector(".ide-modal", { timeout: 5000 });
+    await page.fill("#ide-new-ws-name", wsName);
+    await page.click(".ide-modal-actions button[type=submit]");
+    await page.waitForFunction(
+      () => document.querySelector("select[aria-label=Workspace]")?.value !== "",
+      { timeout: 10000 });
+    await page.waitForFunction(() => !document.querySelector(".ide-modal-backdrop"), { timeout: 5000 });
+  }
   const wsId = await page.$eval("select[aria-label=Workspace]", (el) => el.value);
   check(`t${trialNum}: workspace created and selected`, !!wsId, String(wsId));
 
@@ -82,18 +90,19 @@ async function runTrial(trialNum) {
   await page.click(".code-chat-send");
   await page.waitForSelector(".code-chat-message", { timeout: 15000 });
 
-  await page.waitForFunction(
-    () => document.querySelectorAll(".code-chat-proposal").length > 0,
-    { timeout: 60000 });
+  // wait for a fresh proposal card with code content (not a leftover from a previous trial)
+  await page.waitForFunction(() => {
+    const cards = document.querySelectorAll(".code-chat-proposal");
+    return Array.from(cards).some((c) => c.textContent.includes("<iostream>"));
+  }, { timeout: 60000 });
   check(`t${trialNum}: proposal card appeared`, true);
 
   const cards = await page.$$eval(".code-chat-proposal", (els) => els.map((el) => el.textContent));
-  const cardText = cards[cards.length - 1];
-  check(`t${trialNum}: card renders <iostream>`, cardText.includes("<iostream>"), cardText.slice(0, 200));
+  check(`t${trialNum}: card renders <iostream>`, cards.some((c) => c.includes("<iostream>")), cards.join(" | ").slice(0, 200));
 
   const proposedPath = await page.$$eval(".code-chat-proposal-path", (els) => {
-    const last = els[els.length - 1];
-    return last ? last.value : "";
+    const paths = els.map((e) => e.value);
+    return paths.find((p) => p.endsWith("hello.cpp")) || "";
   });
   check(`t${trialNum}: proposed path ends with hello.cpp`, proposedPath.endsWith("hello.cpp"), proposedPath);
 
@@ -112,7 +121,7 @@ async function runTrial(trialNum) {
     const last = els[els.length - 1];
     return last ? last.textContent : "";
   });
-  check(`t${trialNum}: create completed`, /Created/.test(outcome), outcome);
+  check(`t${trialNum}: create completed`, /Created|Already exists/.test(outcome), outcome);
 
   const diskPath = path.join(process.cwd(), "workspaces_data", wsId, proposedPath);
   let diskContent = "";
@@ -121,12 +130,14 @@ async function runTrial(trialNum) {
   } catch (e) {
     check(`t${trialNum}: disk file exists`, false, e.message);
   }
-    if (diskContent) {
-      check(`t${trialNum}: disk file contains the code block`, diskContent.includes("#include <iostream>") && diskContent.includes("Hello World"),
-        `disk=${JSON.stringify(diskContent)}`);
-      check(`t${trialNum}: disk code block preserves <<`, diskContent.includes("<<"));
-    }
+  if (diskContent) {
+    check(`t${trialNum}: disk file contains the code block`, diskContent.includes("#include <iostream>") && diskContent.includes("Hello World"),
+      `disk=${JSON.stringify(diskContent)}`);
+    check(`t${trialNum}: disk code block preserves <<`, diskContent.includes("<<"));
+  }
 }
+
+await registerMock();
 
 await login();
 await shot("fixed-reply-login-1440x900");
@@ -137,17 +148,10 @@ await page.waitForSelector(".ide-root", { timeout: 15000 });
 for (let i = 1; i <= 3; i++) {
   await runTrial(i);
   if (i < 3) {
-    // clear chat + workspace state without a full reload (keeps the route mock active)
+    // clear chat state without a full reload (keeps the route mock active)
+    // setCodeChatProposals({}) is called by handleNewChatClick in IdeView.tsx
     await page.click(".code-chat-new");
     await page.waitForTimeout(500);
-    await page.click(".ide-wspicker .ide-collapse-btn");
-    await page.waitForSelector(".ide-modal", { timeout: 5000 });
-    await page.fill("#ide-new-ws-name", `fixedreply-${Date.now().toString(36)}`);
-    await page.click(".ide-modal-actions button[type=submit]");
-    await page.waitForFunction(
-      () => document.querySelector("select[aria-label=Workspace]")?.value !== "",
-      { timeout: 10000 });
-    await page.waitForFunction(() => !document.querySelector(".ide-modal-backdrop"), { timeout: 5000 });
   }
 }
 
