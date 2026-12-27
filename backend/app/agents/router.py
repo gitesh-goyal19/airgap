@@ -5,12 +5,15 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 import json
 from ..db.models import get_db
-from ..auth.security import current_user
+from ..auth.security import current_user, require_role
 from ..audit.models import record
-from ..tools.registry import TOOLS, AGENTS
-from .models import Run, ToolCall
+from ..tools.registry import AGENTS
+from .models import Run, ToolCall, AgentGrant
+from .grants import effective_agents, grants_explicit
+from . import executor as ex
 
 router = APIRouter()
+_admin = require_role("admin")
 
 
 class RunIn(BaseModel):
@@ -18,76 +21,79 @@ class RunIn(BaseModel):
     args: dict = {}
 
 
+class GrantsIn(BaseModel):
+    agents: list[str] = []
+
+
 @router.get("/agents")
-def list_agents(user: dict = Depends(current_user)):
-    roles = set(user.get("roles", []))
+def list_agents(user: dict = Depends(current_user), db: Session = Depends(get_db)):
+    allowed = set(effective_agents(user["sub"], user.get("roles", []), db))
     return [{"id": aid, "tools": a["tools"]}
-            for aid, a in AGENTS.items() if roles & set(a["roles"])]
+            for aid, a in AGENTS.items() if aid in allowed]
+
+
+@router.get("/agents/catalog")
+def catalog(user: dict = Depends(current_user), db: Session = Depends(get_db)):
+    """Full agent list with per-user `allowed` flags (drives the chat picker)."""
+    allowed = set(effective_agents(user["sub"], user.get("roles", []), db))
+    return [{"id": aid, "tools": a["tools"], "allowed": aid in allowed}
+            for aid, a in AGENTS.items()]
+
+
+@router.get("/agents/grants")
+def grants_matrix(user: dict = Depends(_admin), db: Session = Depends(get_db)):
+    from ..auth.models import User
+    out = []
+    for u in db.query(User).order_by(User.username).all():
+        agents = effective_agents(u.username, [r.name for r in u.roles], db)
+        out.append({"username": u.username,
+                    "roles": [r.name for r in u.roles],
+                    "agents": agents,
+                    "explicit": grants_explicit(u.username, db)})
+    return {"agents": list(AGENTS.keys()), "users": out}
+
+
+@router.put("/agents/grants/{username}")
+def set_grants(username: str, body: GrantsIn, user: dict = Depends(_admin),
+               db: Session = Depends(get_db)):
+    from ..auth.models import User
+    if not db.query(User).filter(User.username == username).first():
+        raise HTTPException(404, "no such user")
+    if not set(body.agents) <= set(AGENTS):
+        raise HTTPException(400, f"unknown agent; choose from {sorted(AGENTS)}")
+    db.query(AgentGrant).filter(AgentGrant.username == username).delete()
+    for aid in body.agents:
+        db.add(AgentGrant(username=username, agent_id=aid))
+    db.commit()
+    record(db, user["sub"], "agent_grants_updated",
+           {"username": username, "agents": body.agents})
+    return {"username": username, "agents": body.agents}
 
 
 @router.post("/agents/{agent_id}/run")
 def run_agent(agent_id: str, body: RunIn, user: dict = Depends(current_user),
               db: Session = Depends(get_db)):
-    agent = AGENTS.get(agent_id)
-    if not agent:
-        raise HTTPException(404, "no such agent")
-    if not set(user.get("roles", [])) & set(agent["roles"]):
-        raise HTTPException(403, "no access to this agent")
-    if body.tool not in agent["tools"]:
-        raise HTTPException(403, "tool not granted to agent")
-    spec = TOOLS[body.tool]
+    try:
+        ex.check_grant(user, agent_id, db)
+        spec = ex.resolve(user, agent_id, body.tool)
+    except ex.ToolDenied as e:
+        raise HTTPException(403, str(e))
+    args = body.args or {}
 
-    run = Run(agent_id=agent_id, user_id=user["sub"], status="running")
-    db.add(run)
-    db.commit()
-    db.refresh(run)
-    record(db, user["sub"], "agent_run_start", {"run_id": run.id, "agent": agent_id})
+    run = ex.start_run(user, agent_id, body.tool, args, db)
 
     def gen():
         yield f"data: {json.dumps({'run_id': run.id, 'step': 'start', 'agent': agent_id})}\n\n"
         # Phase 6: high-risk tools pause for approval, never execute inline
         if spec["risk"] == "high":
-            from ..approvals.models import Approval
-            a = Approval(run_id=run.id, tool=body.tool,
-                         args=json.dumps(body.args), requester=user["sub"])
-            db.add(a)
-            run.status = "awaiting_approval"
-            db.commit()
-            db.refresh(a)
-            record(db, user["sub"], "approval_requested",
-                   {"run_id": run.id, "approval_id": a.id, "tool": body.tool})
-            yield f"data: {json.dumps({'step': 'awaiting_approval', 'approval_id': a.id})}\n\n"
+            aid = ex.hold_for_approval(user, run, body.tool, args, db)
+            yield f"data: {json.dumps({'step': 'awaiting_approval', 'approval_id': aid})}\n\n"
             return
         try:
-            # Untrusted-doc rule: retrieval filtered by caller roles; doc text
-            # can never grant tools or skip approvals (enforced by grant check above)
-            if body.tool == "docs_search":
-                from ..tools.registry import _docs_search_impl
-                result = _docs_search_impl(body.args.get("query", ""), user.get("roles", []))
-            else:
-                result = spec["fn"](**body.args)  # TypeError on bad args -> validated
-        except TypeError as e:
-            db.add(ToolCall(run_id=run.id, tool=body.tool, args=json.dumps(body.args),
-                            result=json.dumps({"error": f"bad args: {e}"})))
-            run.status = "failed"
-            db.commit()
-            record(db, user["sub"], "tool_call", {"run_id": run.id, "tool": body.tool, "ok": False})
-            yield f"data: {json.dumps({'step': 'error', 'error': f'bad args: {e}'})}\n\n"
-            return
-        except ValueError as e:
-            db.add(ToolCall(run_id=run.id, tool=body.tool, args=json.dumps(body.args),
-                            result=json.dumps({"error": str(e)})))
-            run.status = "failed"
-            db.commit()
-            record(db, user["sub"], "tool_call", {"run_id": run.id, "tool": body.tool, "ok": False})
+            result = ex.execute_now(user, run, body.tool, args, user.get("roles", []), db)
+        except ex.ToolError as e:
             yield f"data: {json.dumps({'step': 'error', 'error': str(e)})}\n\n"
             return
-        db.add(ToolCall(run_id=run.id, tool=body.tool, args=json.dumps(body.args),
-                        result=json.dumps(result, default=str)[:4000]))
-        run.status = "completed"
-        db.commit()
-        record(db, user["sub"], "tool_call",
-               {"run_id": run.id, "tool": body.tool, "risk": spec["risk"], "ok": True})
         yield f"data: {json.dumps({'step': 'tool_result', 'tool': body.tool, 'risk': spec['risk'], 'result': result}, default=str)}\n\n"
         yield "data: [DONE]\n\n"
 

@@ -21,3 +21,14 @@ class ToolCall(Base):
     args = Column(Text, default="{}")
     result = Column(Text, default="{}")
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class AgentGrant(Base):
+    """Explicit per-user agent allow list (admin-managed).
+
+    No rows for a user -> role defaults from the tool registry apply.
+    Any rows -> the user's agents are exactly these (replaces defaults).
+    """
+    __tablename__ = "agent_grants"
+    username = Column(String(100), primary_key=True)
+    agent_id = Column(String(50), primary_key=True)
