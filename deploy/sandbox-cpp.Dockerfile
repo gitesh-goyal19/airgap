@@ -1,0 +1,7 @@
+FROM gcc:14
+
+RUN apt-get update -qq && apt-get install -y -qq \
+    make \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace

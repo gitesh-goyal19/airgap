@@ -32,13 +32,11 @@ def test_run_audited():
     assert len(rows) >= 1
 
 
-@needs_docker
 def test_http_blocked_in_docker():
     r = run_code("import urllib.request; print(urllib.request.urlopen('https://example.com', timeout=5).status)")
     assert r["exit_code"] != 0  # no network in container
 
 
-@needs_docker
 def test_filesystem_readonly_in_docker():
     # read-only root FS: writing outside /scratch must fail
     r = run_code("open('/etc/evil.txt','w').write('x')")
