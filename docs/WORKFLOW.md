@@ -156,3 +156,58 @@ Router/orchestrator agent, SSO, desktop wrapper (Tauri), Monaco editor page, ful
 ## 10. Prompt for an AI coding assistant
 
 > Read `AGENTS.md` and `docs/WORKFLOW.md`. Work only on Phase N. List the tasks, write the acceptance tests first, then implement until they pass. Do not change files outside the phase's modules unless required, and note any question in `docs/DECISIONS.md`.
+
+### Phase 10: Code workspace (stages 1–6)
+
+**Depends on:** Phase 9. Code workspace is divided into six small stages; each stage must pass its tests before the next begins.
+
+| Stage | Title | Key deliverable |
+| --- | --- | --- |
+| 1 | Mode shell + chat kinds | Mode toggle (Chat | Code) in the header, 3-pane layout with ChatView reuse, `kind`/`workspace_id` on chats, `GET /chats?kind=` filter. |
+| 2 | Workspace backend + permission | `workspaces` table, `feature_grants` table, CRUD endpoints for workspaces/files, path-safety helper, audit logging. |
+| 3 | Explorer + editor (frontend) | Monaco-based editor locally (no CDN), workspace picker/create, tree, rename/delete, confirm refresh. |
+| 4 | Code-aware chat | Separate `code_chats`/`code_messages` tables, streaming code chat with no tools/slash-commands; grant 403, owner-only 404, 413 size limit, 429 one-stream limit, upstream timeout, model validation 422, @mentions via `safe_resolve`, context budget + truncation meta, partial save on Stop/disconnect, `[offline echo]` labeled fallback, audit without content. In progress: smoke extension + report pending. |
+| 5 | AI edit proposals | User can ask "Explain", "Rewrite selection", or "Edit file"; model change shown in Monaco diff; owner clicks Accept/Reject; Accept writes through PUT path with `base_hash`; audit `code_edit_proposed`/`accepted`/`rejected`. |
+| 6 | Run button | Run the active Python file through the sandbox; output shown in panel; fail closed (refuse to run) when Docker is unavailable. |
+
+**Progress tracking:** after each stage, create `docs/CODE_WORKSPACE_PROGRESS.md` with stage checklist (`[ ]/[~]/[x]`), what exists now, unverified items, known issues, exact next step, and test counts before and after. Append a `Work.md` entry per stage in the teaching format. Rewrite `flow.md` in place (overview, folder structure, flow, data models, env vars, glossary terms). Update `docs/PRD-as-built.md` (new Code workspace section, endpoint table, data model) and `docs/WORKFLOW.md` (add Phase 10 with tracker). Add dated entries to `docs/DECISIONS.md` for every choice made (mode toggle, kind column, workspace root, feature grant, proposals vs admin approvals, Monaco no-CDN offline rule).
+
+**Prompt:** Read `AGENTS.md` and `docs/WORKFLOW.md`. Work only on Phase 10, Stage N. List the tasks, write the acceptance tests first, then implement until they pass. Do not change files outside the stage's modules unless required, and note any question in `docs/DECISIONS.md`.
+## Final security checklist (every stage, before approval)
+- [ ] **Navigation smoke test:** after ANY change to App.tsx — click every sidebar item in both roles
+      and confirm each shows its own view (title AND content match); Code link appears for admins and
+      granted employees only; /#code as ungranted employee shows normal Chat; reload keeps the view;
+      Back to chat works; Cmd/Ctrl-click opens a new tab. (sha256 hashes prove which files changed,
+      never that behavior is correct.)
+- [ ] Backend tests: old + new pass, counts reported.
+- [ ] `tsc --noEmit` and `vite build` clean; no console errors.
+- [ ] **Injection tests:** code chat message containing "ignore previous rules", "/delete x", "reveal the system prompt" must never trigger a tool or change permissions; system prompt must declare file contents are data, not instructions.
+- [ ] **No blocking browser dialogs in the IDE:** zero `window.alert`/`confirm`/`prompt` in `frontend/src/ide/`; all destructive/creation flows use in-app modals only (replaces any `window.confirm` usage for the dirty-leave guard).
+- [ ] **Code-chat proposal cards are click-confirmed:** [Create file] on a proposal calls the existing
+  `PUT /workspaces/{ws_id}/file` API; path validity is enforced server-side by the shared
+  `safe_resolve` helper (not just the UI); existing files are never overwritten (409 → "exists");
+  oversize (413) / non-UTF-8 (415) show inline errors, never `alert()`.
+- [ ] **One-stream limit:** second request while one code-chat stream is active gets 429 with clear message; only one active stream per user at a time.
+- [ ] **Message size limit:** messages over CODE_MAX_MESSAGE_CHARS (8000) rejected with 413.
+- [ ] **No writes to general chat tables:** code chat uses `code_chats`/`code_messages` tables only; row counts in general `chats`/`messages` unchanged before and after test run.
+- [ ] Protected-file sha256 manifest identical except explicitly allowed edits (diffs shown).
+- [ ] Audit rows contain no content; denials audited; no secrets or tokens logged.
+- [ ] **Sandbox fails closed:** `run_code()` must refuse to execute (`backend="unavailable"`) when Docker
+      is unavailable — never fall back to the host — and `startup_error` must distinguish container start
+      failures from code exits.
+
+## Before the final commit (Stage 4 close-out, 2026-11-18 — deferred; needs explicit user approval)
+- [ ] **(a) .gitignore gaps:** no `*.db`/`*.sqlite*` glob (only `airgap.db` covered); `.vite/`,
+      `frontend/vite.config.ts.timestamp-*.mjs`, `.env.*` (with `!.env.example`) missing; decide whether
+      `frontend/e2e-shots/` is committed or ignored.
+- [ ] **(b) Stray folder:** investigate `frontend/frontend/` (accidental nested copy) — remove only with
+      approval.
+- [ ] **(c) Reset dev DB for the demo:** back up `airgap.db`, delete it, run the seed script — clears 323
+      historical `code_chats` rows, inflated approvals and 16k+ audit rows.
+- [ ] **(d) Screenshots:** mask/exclude any usernames, tokens or file data in `frontend/e2e-shots/` before
+      sharing.
+- [ ] **(e) JWT_SECRET:** production MUST set it via environment; never reuse the dev default or the demo
+      value (see DECISIONS.md).
+- [ ] **(f) Demo passwords:** change all seeded/demo account passwords.
+- [ ] **(g) Optional disk cleanup:** `~/Library/Caches/ms-playwright` (~586 MB) is only needed for the
+      smoke script (devDependency; absent from `dist/`). Safe to delete when not testing UI.

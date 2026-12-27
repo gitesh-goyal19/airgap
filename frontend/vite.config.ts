@@ -16,6 +16,9 @@ export default defineConfig({
       "/audit": "http://localhost:8000",
       "/tokens": "http://localhost:8000",
       "/models": "http://localhost:8000",
+      "/workspaces": "http://localhost:8000",
+      "/features": "http://localhost:8000",
+      "/code": "http://localhost:8000",
     },
   },
 });

@@ -35,7 +35,8 @@ export default function SandboxView({ sess }: { sess: Session }) {
   return (
     <div>
       <h2>Sandbox</h2>
-      <p className="muted">Python runs isolated (Docker when available, subprocess fallback). Network egress blocked.</p>
+      <p className="muted">Python runs in an isolated Docker container (network egress blocked).
+        If Docker is unavailable the sandbox refuses to run — nothing executes on the host.</p>
       <label>
         Code
         <textarea value={code} onChange={(e) => setCode(e.target.value)} rows={8} spellCheck={false} className="mono" />

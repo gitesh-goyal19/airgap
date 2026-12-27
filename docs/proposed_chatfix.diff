@@ -1,0 +1,134 @@
+diff --git a/backend/app/chat/router.py b/backend/app/chat/router.py
+--- a/backend/app/chat/router.py
++++ b/backend/app/chat/router.py
+@@ -8,7 +8,7 @@ import httpx, json, os
+ 
+ from ..db.models import get_db, Chat, Message
+-from ..db.models import get_db, Chat, Message
++from ..db.models import get_db, Chat, Message, SessionLocal
+ from ..auth.security import current_user
+ 
+ router = APIRouter()
+@@ -88,15 +88,44 @@ async def post_chat(body: ChatIn, user: dict = Depends(current_user), db: Sess = Depends(get_db)):
+     audit_record(db, user["sub"], "chat_request", {"chat_id": chat.id, "kind": chat.kind, "workspace_id": chat.workspace_id})
+ 
+     full: list[str] = []
++    saved = False
++
++    def save_reply():
++        nonlocal saved
++        if saved:
++            return
++        content = "".join(full)
++        if not content.strip():
++            return
++        save = SessionLocal()
++        try:
++            save.add(Message(chat_id=chat.id, role="assistant", content=content))
++            save.commit()
++            saved = True
++        except Exception as exc:
++            save.rollback()
++            print(f"chat save failed chat_id={chat.id} type={type(exc).__name__}")
++        finally:
++            save.close()
++
+     command = parse_command(body.message)
+ 
+     async def gen():
++        try:
+         yield f"data: {json.dumps({'chat_id': chat.id})}\n\n"
+         if command is not None:
+             text = run_command(command, user, db)
+@@ -116,8 +145,12 @@ async def post_chat(body: ChatIn, user: dict = Depends(current_user), db: Sess = Depends(get_db)):
+                 yield chunk
+-        db.add(Message(chat_id=chat.id, role="assistant", content="".join(full)))
+-        db.commit()
+-        yield "data: [DONE]\n\n"
++            save_reply()  # normal completion: save full reply once
++            yield "data: [DONE]\n\n"
++        finally:
++            save_reply()  # client disconnect / Stop: save partial once
+ 
+     return StreamingResponse(gen(), media_type="text/event-stream")
+ 
+
+diff --git a/frontend/src/views/ChatView.tsx b/frontend/src/views/ChatView.tsx
+--- a/frontend/src/views/ChatView.tsx
++++ b/frontend/src/views/ChatView.tsx
+@@ -133,6 +133,22 @@ export default function ChatView({ sess, onNewChat }: { sess: Session; onNewChat: () => void }) {
+         const j = JSON.parse(payload) as { chat_id?: number; token?: string };
+         if (j.chat_id) {
+           cid = j.chat_id;
+           setChatId(j.chat_id);
++          try {
++            localStorage.setItem(
++              "airgap.chatId",
++              JSON.stringify({ id: j.chat_id, user: sess.username }),
++            );
++          } catch { /* ignore */ }
+           continue;
+         }
+@@ -68,7 +84,42 @@ export default function ChatView({ sess, onNewChat }: { sess: Session; onNewChat: () => void }) {
+       .catch(() => null);
+   }, [sess]);
+ 
++  // Restore the last thread after a page reload, only for the same logged-in user.
++  // New chat remounts start empty because App.newChat() clears the stored id.
++  useEffect(() => {
++    let storedId: number | null = null;
++    try {
++      const raw = localStorage.getItem("airgap.chatId");
++      if (raw) {
++        const parsed = JSON.parse(raw);
++        if (parsed && parsed.user === sess.username && Number.isInteger(parsed.id)) {
++          storedId = parsed.id;
++        }
++      }
++    } catch {
++      /* ignore malformed storage */
++    }
++    if (storedId == null) return;
++    let live = true;
++    apiJson<{ chat_id: number; messages: { role: string; content: string }[] }>(
++      `/chats/${storedId}`, sess
++    )
++      .then((d) => {
++        if (!live) return;
++        setChatId(d.chat_id);
++        setMessages(
++          d.messages
++            .filter((m) => m.role === "user" || m.role === "assistant")
++            .map((m) => ({ role: m.role as "user" | "assistant", content: m.content, at: now() })),
++        );
++      })
++      .catch(() => {
++        // 403/404/error: drop the stored id and start an empty new chat silently
++        try { localStorage.removeItem("airgap.chatId"); } catch { /* ignore */ }
++      });
++    return () => {
++      live = false;
++    };
++  }, [sess]);
++
+   useEffect(() => {
+     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+   }, [messages, streaming]);
+ 
+
+diff --git a/frontend/src/App.tsx b/frontend/src/App.tsx
+--- a/frontend/src/App.tsx
++++ b/frontend/src/App.tsx
+@@ -77,8 +77,10 @@ export default function App() {
+   function logout() {
++    try { localStorage.removeItem("airgap.chatId"); } catch { /* ignore */ }
+     clearSession();
+     setSess(null);
+   }
+ 
+   /** Start a fresh chat: remount ChatView with clean state. */
+   function newChat() {
++    try { localStorage.removeItem("airgap.chatId"); } catch { /* ignore */ }
+     setChatKey((k) => k + 1);
+     setTab("chat");
+   }

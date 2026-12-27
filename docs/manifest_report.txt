@@ -1,0 +1,49 @@
+SAME backend/app/agents/executor.py
+SAME backend/app/agents/grants.py
+SAME backend/app/agents/models.py
+SAME backend/app/agents/router.py
+SAME backend/app/approvals/models.py
+SAME backend/app/approvals/router.py
+SAME backend/app/audit/models.py
+SAME backend/app/audit/router.py
+SAME backend/app/auth/models.py
+SAME backend/app/auth/router.py
+SAME backend/app/auth/security.py
+DIFF backend/app/chat/router.py approved
+DIFF backend/app/config.py approved
+DIFF backend/app/db/models.py approved
+SAME backend/app/documents/models.py
+SAME backend/app/documents/router.py
+SAME backend/app/gateway/models.py
+SAME backend/app/gateway/router.py
+DIFF backend/app/main.py approved
+SAME backend/app/sandbox/__init__.py
+SAME backend/app/sandbox/router.py
+DIFF backend/app/sandbox/run_code.py approved
+SAME backend/app/tools/registry.py
+SAME backend/tests/__init__.py
+SAME backend/tests/test_agent_grants.py
+SAME backend/tests/test_approvals_history.py
+SAME backend/tests/test_chat_commands.py
+SAME backend/tests/test_phase1.py
+SAME backend/tests/test_phase2.py
+SAME backend/tests/test_phase3.py
+SAME backend/tests/test_phase4.py
+SAME backend/tests/test_phase5.py
+SAME backend/tests/test_phase6.py
+SAME backend/tests/test_phase7.py
+SAME backend/tests/test_phase9.py
+DIFF backend/tests/test_spike.py approved
+DIFF deploy/init_db.sql approved
+SAME frontend/src/api.ts
+DIFF frontend/src/App.tsx approved
+SAME frontend/src/icons.tsx
+SAME frontend/src/Login.tsx
+SAME frontend/src/main.tsx
+SAME frontend/src/styles.css
+SAME frontend/src/views/ApprovalsView.tsx
+SAME frontend/src/views/AuditView.tsx
+DIFF frontend/src/views/ChatView.tsx approved
+SAME frontend/src/views/DocsView.tsx
+DIFF frontend/src/views/SandboxView.tsx approved
+DIFF frontend/src/views/UsersView.tsx approved
