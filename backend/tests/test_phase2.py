@@ -46,13 +46,13 @@ def test_admin_can_create_list_delete_user():
     admin = auth("admin")
     # create
     r = client.post("/auth/users",
-                    json={"username": "temp_emp", "password": "temp_emp123",
+                    json={"username": "temp_emp", "password": "temp_emp12345",
                           "roles": ["employee"]}, headers=admin)
     assert r.status_code == 200, r.text
     # new user can log in
     assert client.post("/auth/login",
-                       json={"username": "temp_emp",
-                             "password": "temp_emp123"}).status_code == 200
+                        json={"username": "temp_emp",
+                              "password": "temp_emp12345"}).status_code == 200
     # listed
     users = client.get("/auth/users", headers=admin).json()
     assert any(u["username"] == "temp_emp" for u in users)

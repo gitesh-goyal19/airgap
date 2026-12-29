@@ -22,7 +22,20 @@ class User(Base):
     username = Column(String(100), unique=True, nullable=False)
     password_hash = Column(String(255), nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    must_change_password = Column(Boolean, nullable=False, default=False)
     roles = relationship("Role", secondary=user_roles, lazy="joined")
+
+
+class LoginFailure(Base):
+    """Track consecutive failed logins per username+IP for throttling."""
+    __tablename__ = "login_failures"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String(100), nullable=False, index=True)
+    ip = Column(String(64), nullable=False, index=True)
+    count = Column(Integer, nullable=False, default=0)
+    locked_until = Column(DateTime, nullable=True)
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc),
+                        onupdate=lambda: datetime.now(timezone.utc))
 
 
 class RefreshToken(Base):

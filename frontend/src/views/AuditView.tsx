@@ -11,11 +11,17 @@ interface Row {
   row_hash: string;
 }
 
+interface VerifyResult {
+  ok: boolean;
+  problems: number;
+}
+
 export default function AuditView({ sess }: { sess: Session }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [action, setAction] = useState("");
   const [userId, setUserId] = useState("");
   const [error, setError] = useState("");
+  const [verify, setVerify] = useState<VerifyResult | null>(null);
 
   const refresh = useCallback(() => {
     const q = new URLSearchParams({ limit: "200" });
@@ -27,6 +33,15 @@ export default function AuditView({ sess }: { sess: Session }) {
   }, [sess, action, userId]);
 
   useEffect(refresh, [refresh]);
+
+  async function verifyChain() {
+    try {
+      const res = await apiJson<VerifyResult>("/audit/verify", sess);
+      setVerify(res);
+    } catch (e) {
+      setVerify(null);
+    }
+  }
 
   async function exportCsv() {
     const res = await api("/audit/export", sess);
@@ -64,6 +79,12 @@ export default function AuditView({ sess }: { sess: Session }) {
       <div className="row">
         <button onClick={refresh}>Refresh</button>
         <button onClick={exportCsv}>Export CSV</button>
+        <button onClick={verifyChain}>Verify chain</button>
+        {verify && (
+          <span className={verify.ok ? "badge ok" : "badge bad"}>
+            Chain verified: {verify.ok ? "ok" : `${verify.problems} problem(s)`}
+          </span>
+        )}
       </div>
       {error && <p className="error">{error}</p>}
       <table className="table">

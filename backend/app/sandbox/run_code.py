@@ -272,9 +272,9 @@ def run_code_file(workspace_root: str, rel_path: str,
                 "backend": "unavailable", "startup_error": False}
 
     if language == "python":
-        return _run_python_file(workspace_root, rel_path, timeout_run)
+        return _run_python_file(os.path.abspath(workspace_root), rel_path, timeout_run)
     elif language == "cpp":
-        return _run_cpp_file(workspace_root, rel_path, timeout_compile, timeout_run)
+        return _run_cpp_file(os.path.abspath(workspace_root), rel_path, timeout_compile, timeout_run)
     else:
         return {"exit_code": 1, "stdout": "",
                 "stderr": f"unsupported language: {language}",

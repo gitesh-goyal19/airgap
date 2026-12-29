@@ -3,8 +3,9 @@ from sqlalchemy import Column, Integer, String, Text, DateTime
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
-import hashlib, json
+import hashlib, json, hmac
 from ..db.models import Base
+from ..config import settings
 
 
 class AuditLog(Base):
@@ -19,7 +20,12 @@ class AuditLog(Base):
 
 
 def _hash(prev: str, user: str | None, action: str, details: str) -> str:
-    return hashlib.sha256(f"{prev}|{user}|{action}|{details}".encode()).hexdigest()
+    """Compute row hash. If AUDIT_HMAC_KEY is set, use HMAC-SHA256; otherwise plain SHA-256."""
+    payload = f"{prev}|{user}|{action}|{details}".encode()
+    key = settings.AUDIT_HMAC_KEY
+    if key:
+        return hmac.new(key.encode(), payload, hashlib.sha256).hexdigest()
+    return hashlib.sha256(payload).hexdigest()
 
 
 def record(db: Session, user: str | None, action: str, details: dict | None = None):

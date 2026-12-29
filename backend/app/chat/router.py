@@ -74,10 +74,10 @@ async def stream_llm(prompt: str, model: str | None = None):
 async def post_chat(body: ChatIn, user: dict = Depends(current_user), db: Session = Depends(get_db)):
     if body.chat_id:
         chat = db.get(Chat, body.chat_id)
-        if not chat:
+        if not chat or chat.owner != user["sub"]:
             raise HTTPException(404, "no such chat")
     else:
-        chat = Chat(title=body.message[:60], kind="general")
+        chat = Chat(title=body.message[:60], kind="general", owner=user["sub"])
         db.add(chat)
         db.commit()
         db.refresh(chat)
@@ -144,7 +144,7 @@ async def post_chat(body: ChatIn, user: dict = Depends(current_user), db: Sessio
 @router.get("/chats/{chat_id}")
 def get_chat(chat_id: int, user: dict = Depends(current_user), db: Session = Depends(get_db)):
     chat = db.get(Chat, chat_id)
-    if not chat:
+    if not chat or chat.owner != user["sub"]:
         raise HTTPException(404, "no such chat")
     msgs = db.query(Message).filter(Message.chat_id == chat_id).order_by(Message.id).all()
     return {"chat_id": chat_id, "messages": [{"role": m.role, "content": m.content} for m in msgs]}
@@ -157,12 +157,10 @@ def list_chats(
     user: dict = Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    """List chats matching the given kind and/or workspace_id.
-    In Stage 1 there is no SQL-level ownership filter (Chat has no user_id column);
-    the frontend toggle simply changes which kind is displayed. Real per-user ownership
-    will be added in Stage 2 when workspaces and user_id on Chat are introduced.
+    """List chats owned by the caller, optionally filtered by kind and/or workspace_id.
+    Legacy chats with no owner (owner NULL or '') are invisible to everyone.
     """
-    q = db.query(Chat)
+    q = db.query(Chat).filter(Chat.owner == user["sub"])
     if kind:
         q = q.filter(Chat.kind == kind)
     if workspace_id:

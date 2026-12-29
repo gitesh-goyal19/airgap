@@ -1,6 +1,6 @@
 """Audit chain verification (read-only). Recomputes every row hash and checks links."""
 
-from backend.app.audit.models import _hash
+from .models import _hash
 
 
 def verify_chain(rows):

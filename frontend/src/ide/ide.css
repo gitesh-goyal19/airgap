@@ -290,7 +290,7 @@
 
 /* ---------- Stage 3: tabs, conflict banner, monaco host ---------- */
 .ide-monaco-host {
-  flex: 1 1 auto;
+  flex: 1;
   min-height: 0;
   min-width: 0;
 }
@@ -1179,19 +1179,24 @@
 
 /* ---------- output panel ---------- */
 .ide-output-pane {
-  flex: 0 0 auto;
+  flex: 0 0 220px;
   min-height: 0;
-  padding: 8px 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   border-top: 1px solid var(--border);
   background: var(--panel);
-  border-radius: 0 0 8px 8px;
 }
 
 .ide-output-header {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 6px;
+  gap: 8px;
+  margin-bottom: 0;
+  padding: 6px 10px;
+  flex: 0 0 auto;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
 }
 
 .ide-output-path {
@@ -1202,6 +1207,20 @@
   text-overflow: ellipsis;
   overflow: hidden;
   white-space: nowrap;
+}
+
+.ide-output-collapse {
+  flex: 0 0 auto;
+  font-size: 10px;
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 2px;
+}
+
+.ide-output-collapse:hover {
+  color: var(--text);
 }
 
 .ide-output-exit {
@@ -1230,10 +1249,11 @@
   overflow: auto;
   padding: 6px 10px;
   background: var(--bg);
-  border-top: 1px solid var(--border);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   line-height: 1.4;
+  white-space: pre-wrap;
+  word-wrap: break-word;
 }
 
 .ide-output-stdout {

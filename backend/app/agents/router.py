@@ -103,7 +103,7 @@ def run_agent(agent_id: str, body: RunIn, user: dict = Depends(current_user),
 @router.get("/agents/runs/{run_id}")
 def get_run(run_id: int, user: dict = Depends(current_user), db: Session = Depends(get_db)):
     run = db.get(Run, run_id)
-    if not run:
+    if not run or run.user_id != user["sub"]:
         raise HTTPException(404, "no such run")
     calls = db.query(ToolCall).filter(ToolCall.run_id == run_id).order_by(ToolCall.id).all()
     return {"id": run.id, "agent": run.agent_id, "status": run.status,

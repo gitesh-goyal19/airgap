@@ -46,8 +46,9 @@ interface CodeChatProposal {
 
 // Language hint -> file extension for default proposal paths.
 const LANG_EXT: Record<string, string> = {
-  cpp: "cpp", c: "c", h: "h", py: "py", js: "js", ts: "ts", jsx: "jsx", tsx: "tsx",
+  cpp: "cpp", c: "c", h: "h", py: "py", python: "py", js: "js", ts: "ts", jsx: "jsx", tsx: "tsx",
   json: "json", html: "html", css: "css", go: "go", rs: "rs", java: "java", sh: "sh",
+  bash: "sh", javascript: "js", typescript: "ts", cplusplus: "cpp", python3: "py",
   rb: "rb", php: "php", sql: "sql", txt: "txt", md: "md",
 };
 
@@ -121,6 +122,7 @@ export default function IdeView({ sess }: { sess: Session }) {
 const [codeChatProposals, setCodeChatProposals] = useState<Record<string, CodeChatProposal>>({});
 const [treeKey, setTreeKey] = useState(0);
 const [runResult, setRunResult] = useState<{stdout: string; stderr: string; exit_code: number; duration_ms: number; truncated: boolean; language: string} | null>(null);
+const [outputCollapsed, setOutputCollapsed] = useState(false);
 const [runSending, setRunSending] = useState(false);
 const runAbortRef = useRef<AbortController | null>(null);
 
@@ -765,6 +767,7 @@ const runAbortRef = useRef<AbortController | null>(null);
   // untitled.<ext> guessed from the fence language. Text between < > and <<
   // is rendered as plain text by React — never as raw HTML.
   function parseCodeBlocks(content: string): Array<{lang: string; path: string; code: string}> {
+    console.log("parseCodeBlocks: LANG_EXT=", JSON.stringify(LANG_EXT), "cpp key exists=", "cpp" in LANG_EXT, "LANG_EXT.cpp=", LANG_EXT["cpp"]);
     const out: Array<{lang: string; path: string; code: string}> = [];
     const segments = content.split("```");
     for (let si = 1; si < segments.length; si += 2) {
@@ -774,6 +777,9 @@ const runAbortRef = useRef<AbortController | null>(null);
       const first = (lines[0] ?? "").trim();
       if (first && first.length <= 12 && /^[A-Za-z0-9_+.#-]+$/.test(first) && LANG_EXT[first.toLowerCase()]) {
         lang = first.toLowerCase();
+        start = 1;
+      } else if (first && /^(code|filename|file):\s*$/i.test(first)) {
+        // Drop label lines like "code:", "filename:", "file:" from saved content
         start = 1;
       }
       let path: string | null = null;
@@ -788,13 +794,16 @@ const runAbortRef = useRef<AbortController | null>(null);
         }
       }
       let code = codeLines.join("\n").trimEnd();
+      console.log("parseCodeBlocks: content=", JSON.stringify(content), "lang=", lang, "path=", path, "code=", JSON.stringify(code));
       if (!path) {
         path = `untitled.${LANG_EXT[lang] ?? "txt"}`;
       } else {
         lang = guessLangFromExt(path.split(".").pop() ?? "") || lang;
       }
       out.push({lang, path, code});
+      console.log("parseCodeBlocks BLOCK: lang=", lang, "path=", path, "code=", JSON.stringify(code));
     }
+    console.log("parseCodeBlocks FINAL OUT:", JSON.stringify(out.map(b => ({lang: b.lang, path: b.path, code: b.code.slice(0, 80)}))));
     return out;
   }
 
@@ -807,7 +816,14 @@ const runAbortRef = useRef<AbortController | null>(null);
         if (msg.role !== "assistant" || msg.partial) return;
         parseCodeBlocks(msg.content).forEach((block, bi) => {
           const key = `${mi}-${bi}`;
-          if (key in cur) return;
+          if (key in cur) {
+            // Update existing proposal if code changed (partial → complete)
+            if (cur[key].code !== block.code) {
+              next[key] = {...cur[key], code: block.code};
+              changed = true;
+            }
+            return;
+          }
           next[key] = {
             path: block.path,
             code: block.code,
@@ -825,6 +841,7 @@ const runAbortRef = useRef<AbortController | null>(null);
 
   async function createProposalFile(key: string) {
     const p = codeChatProposals[key];
+    console.log("createProposalFile: key=", key, "p.code=", JSON.stringify(p ? p.code : null), "p.path=", p ? p.path : null);
     if (!p || !ws || p.status !== "pending") return;
     setCodeChatProposals((cur) => ({...cur, [key]: {...cur[key], status: "pending"}}));
     try {
@@ -1149,33 +1166,39 @@ const runAbortRef = useRef<AbortController | null>(null);
           ) : (
             <div className="ide-editor-empty">Open a file to begin</div>
           )}
-          </>
-          )}
-        </div>
-        {runResult && (
-          <div className="ide-output-pane">
-            <div className="ide-output-header">
-              <span className="ide-output-path">{active}</span>
-              <span className="ide-output-exit">exit {runResult.exit_code}</span>
-              <span className="ide-output-duration">{runResult.duration_ms}ms</span>
-              {runResult.truncated && (
-                <span className="ide-output-truncated">truncated</span>
+          {runResult && (
+            <div className="ide-output-pane">
+              <div className="ide-output-header">
+                <span className="ide-output-path">{active}</span>
+                <span className="ide-output-exit">exit {runResult.exit_code}</span>
+                <span className="ide-output-duration">{runResult.duration_ms}ms</span>
+                {runResult.truncated && (
+                  <span className="ide-output-truncated">truncated</span>
+                )}
+                <button className="ide-output-collapse" onClick={() => setOutputCollapsed(!outputCollapsed)}
+                        title={outputCollapsed ? "Expand output" : "Collapse output"}>
+                  {outputCollapsed ? "\u25BE" : "\u25B2"}
+                </button>
+              </div>
+              {!outputCollapsed && (
+                <div className="ide-output-content">
+                  <div className="ide-output-stdout">{runResult.stdout}</div>
+                  <div className="ide-output-stderr">{runResult.stderr}</div>
+                </div>
               )}
+              <div className="ide-output-stdin">
+                <input
+                  className="ide-output-input"
+                  placeholder="stdin…"
+                  title="stdin is not supported in this version"
+                  readOnly
+                />
+              </div>
             </div>
-            <div className="ide-output-content">
-              <div className="ide-output-stdout">{runResult.stdout}</div>
-              <div className="ide-output-stderr">{runResult.stderr}</div>
-            </div>
-            <div className="ide-output-stdin">
-              <input
-                className="ide-output-input"
-                placeholder="stdin…"
-                title="stdin is not supported in this version"
-                readOnly
-              />
-            </div>
-          </div>
+          )}
+        </>
         )}
+        </div>
         <div className="ide-split" role="separator" aria-orientation="vertical"
              title="Drag to resize · double-click to reset"
              onMouseDown={() => startDrag("chat")}
