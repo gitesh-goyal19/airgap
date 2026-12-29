@@ -235,7 +235,8 @@ def run_code_docker(code: str, timeout_s: int = TIMEOUT_DEFAULT) -> dict:
 
 def run_code_file(workspace_root: str, rel_path: str,
                   timeout_compile: int = COMPILE_TIMEOUT,
-                  timeout_run: int = RUN_TIMEOUT) -> dict:
+                  timeout_run: int = RUN_TIMEOUT,
+                  stdin: str = "") -> dict:
     """Run a source file from a workspace in a sandboxed container.
 
     The workspace is mounted read-only at /workspace. Compile output goes to
@@ -272,9 +273,9 @@ def run_code_file(workspace_root: str, rel_path: str,
                 "backend": "unavailable", "startup_error": False}
 
     if language == "python":
-        return _run_python_file(os.path.abspath(workspace_root), rel_path, timeout_run)
+        return _run_python_file(os.path.abspath(workspace_root), rel_path, timeout_run, stdin)
     elif language == "cpp":
-        return _run_cpp_file(os.path.abspath(workspace_root), rel_path, timeout_compile, timeout_run)
+        return _run_cpp_file(os.path.abspath(workspace_root), rel_path, timeout_compile, timeout_run, stdin)
     else:
         return {"exit_code": 1, "stdout": "",
                 "stderr": f"unsupported language: {language}",
@@ -283,15 +284,19 @@ def run_code_file(workspace_root: str, rel_path: str,
 
 
 def _run_python_file(workspace_root: str, rel_path: str,
-                     timeout_run: int = RUN_TIMEOUT) -> dict:
+                     timeout_run: int = RUN_TIMEOUT,
+                     stdin: str = "") -> dict:
     import docker
     t0 = time.time()
     container = None
     try:
         client = docker.from_env()
         container_path = "/workspace/" + rel_path
+        # Pipe stdin via shell to avoid Docker SDK stdin complexity
+        stdin_safe = stdin.replace("'", "'\\''")
         container = client.containers.run(
-            DOCKER_IMAGE, ["python", container_path],
+            DOCKER_IMAGE, ["sh", "-c",
+                           f"printf '%s' '{stdin_safe}' | python {container_path}"],
             network_mode="none", mem_limit=MEM_LIMIT, nano_cpus=1_000_000_000,
             pids_limit=100, read_only=True,
             tmpfs={"/scratch": "size=64m,mode=1777"},
@@ -331,7 +336,8 @@ def _run_python_file(workspace_root: str, rel_path: str,
 
 def _run_cpp_file(workspace_root: str, rel_path: str,
                   timeout_compile: int = COMPILE_TIMEOUT,
-                  timeout_run: int = RUN_TIMEOUT) -> dict:
+                  timeout_run: int = RUN_TIMEOUT,
+                  stdin: str = "") -> dict:
     import docker
     t0 = time.time()
     container = None
@@ -351,12 +357,14 @@ def _run_cpp_file(workspace_root: str, rel_path: str,
         bin_name = os.path.splitext(base)[0]
         src_in_scratch = f"/scratch/{base}"
         bin_container_path = f"/scratch/{bin_name}"
+        # Escape stdin for shell: wrap in single quotes, escape internal quotes
+        stdin_escaped = stdin.replace("'", "'\\''")
         container = client.containers.run(
             DOCKER_IMAGE_CPP, ["sh", "-c",
                              f"cp {container_path} {src_in_scratch} && "
                              f"g++ -o {bin_container_path} {src_in_scratch} && "
                              f"chmod 755 {bin_container_path} && "
-                             f"{bin_container_path}"],
+                             f"printf '%s' '{stdin_escaped}' | {bin_container_path}"],
             network_mode="none", mem_limit=MEM_LIMIT, nano_cpus=1_000_000_000,
             pids_limit=100, read_only=True,
             tmpfs={"/scratch": "size=64m,mode=1777,exec"},
