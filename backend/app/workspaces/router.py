@@ -350,6 +350,7 @@ def delete_entry(ws_id: str, path: str, user: dict = Depends(require_grant),
 
 class RunIn(BaseModel):
     path: str
+    stdin: str = ""
 
 
 # One active run per user (rate limiting for run endpoint)
@@ -381,7 +382,7 @@ def run_workspace_file(ws_id: str, body: RunIn, user: dict = Depends(require_gra
             )
 
         workspace_root = os.path.join(settings.WORKSPACES_ROOT, ws.id)
-        res = run_file_in_sandbox(workspace_root, body.path)
+        res = run_file_in_sandbox(workspace_root, body.path, stdin=body.stdin)
 
         # Check for file-not-found or other pre-flight errors
         if res.get("backend") in ("none", "unavailable") or res.get("exit_code") == -1:

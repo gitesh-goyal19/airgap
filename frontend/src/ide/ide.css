@@ -127,6 +127,7 @@
 }
 
 .ide-editor-pane {
+  flex: 1;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -1284,4 +1285,69 @@
   border-radius: 4px;
   background: var(--bg);
   color: var(--text);
+}
+
+/* ---------- Stdin box (always visible, per-tab) ---------- */
+.ide-stdin-box {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ide-stdin-label {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.ide-stdin-input {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  resize: vertical;
+}
+
+.ide-stdin-hint {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* ---------- Output pane action buttons ---------- */
+.ide-output-actions {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 6px;
+  padding: 0 10px 4px 10px;
+}
+
+.ide-output-copy,
+.ide-output-clear {
+  flex: 0 0 auto;
+  font-size: 11px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.ide-output-copy:hover,
+.ide-output-clear:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }

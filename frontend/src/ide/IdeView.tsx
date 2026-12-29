@@ -774,13 +774,17 @@ const runAbortRef = useRef<AbortController | null>(null);
       const lines = segments[si].split("\n");
       let lang = "txt";
       let start = 0;
-      const first = (lines[0] ?? "").trim();
+      // Skip empty lines at the beginning (from leading \n after \`\`\`)
+      while (start < lines.length && lines[start].trim() === "") {
+        start++;
+      }
+      const first = (lines[start] ?? "").trim();
       if (first && first.length <= 12 && /^[A-Za-z0-9_+.#-]+$/.test(first) && LANG_EXT[first.toLowerCase()]) {
         lang = first.toLowerCase();
-        start = 1;
+        start++;
       } else if (first && /^(code|filename|file):\s*$/i.test(first)) {
         // Drop label lines like "code:", "filename:", "file:" from saved content
-        start = 1;
+        start++;
       }
       let path: string | null = null;
       const codeLines: string[] = [];
