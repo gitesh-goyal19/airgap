@@ -2,12 +2,14 @@
 
 Self-hosted AI agent platform for companies that cannot send data to the building. Roles, sandboxing, approvals, audit log — all working with no internet.
 
-[![Backend Tests](https://img.shields.io/badge/tests-182%20passed-green)](https://github.com/gitesh-goyal19/airgap)
+[![Backend Tests](https://img.shields.io/badge/tests-185%20passed-green)](https://github.com/gitesh-goyal19/airgap)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
+## Status: v0.9
 
 ## What is airGap?
 
-airGap is a self-hosted AI agent platform for companies with roles, sandboxing, approvals, and an audit log, working with no internet. Everything runs locally — your data, your models, your code — nothing leaves your environment.
+airGap is a self-hosted AI agent platform for companies that cannot send data to the building. It lets employees chat with a local model, run agents and tools in locked-down sandboxes, manage documents/RAG, approve high-risk actions, and audit every action — all without internet access. Your data, your models, your code — nothing leaves your environment.
 
 ## Features
 
@@ -31,6 +33,15 @@ airGap is a self-hosted AI agent platform for companies with roles, sandboxing, 
 | High-risk actions require approval | High-risk tools create pending approval rows; reject stops the run |
 | Fails closed when sandbox unavailable | `run_code()` returns `backend="unavailable"`, never executes on host |
 
+## Threat Model and Known Limitations
+
+- **Docker Desktop required** for sandbox isolation on macOS
+- **SQLite dev database** has no append-only enforcement (Postgres role-based protection available in production)
+- **Audit HMAC key is optional**; plain SHA-256 is used when `AUDIT_HMAC_KEY` is not set
+- **Small local model (llama3.1:8b)** limits code generation quality
+- **Single-node deployment only**, not independently audited
+- **No per-user owner check on chats yet** — any logged-in user can read another user's chat by ID
+
 ## Quickstart (Dev)
 
 ```bash
@@ -45,6 +56,40 @@ npm --prefix frontend install
 npm --prefix frontend run dev   # http://localhost:5173
 ```
 
+## Requirements
+
+- Python 3.12+
+- Node 20+
+- Ollama with `ollama pull llama3.1:8b`
+- Docker Desktop (needed only for the sandbox/Run button)
+
+## Configuration (env var names only)
+
+| Variable | Meaning | Example |
+|----------|---------|---------|
+| `DATABASE_URL` | Postgres connection | `postgresql://...` |
+| `LLM_BASE_URL` | OpenAI-style model endpoint | `http://localhost:11434/v1` |
+| `LLM_MODEL` | Default chat model | `llama3.1:8b` |
+| `JWT_SECRET` | Token signing secret | `openssl rand -hex 32` |
+| `AIRGAP_MODE` | `local_only` (default) or `cloud_allowed` | `local_only` |
+| `SANDBOX_TIMEOUT_S` | Max seconds per sandbox run | `10` |
+| `ACCESS_TOKEN_MINUTES` | Access token lifetime | `15` |
+| `REFRESH_ABSOLUTE_HOURS` | Refresh token absolute cap | `8` |
+| `COOKIE_SECURE` | Secure cookie flag (production) | `false` |
+| `ADMIN_INITIAL_PASSWORD` | Admin password for production | `>=12 chars` |
+| `AUDIT_HMAC_KEY` | Optional keyed audit hashes | (unset = plain SHA-256) |
+| `WORKSPACES_ROOT` | Code workspace root | `./workspaces_data` |
+| `WORKSPACE_MAX_PER_USER` | Max workspaces per user | `10` |
+| `CODE_MAX_MESSAGE_CHARS` | Max code chat message length | `8000` |
+
+## Testing
+
+Run `scripts/verify_all.sh` for backend tests, TypeScript check, Vite build, URL gate, and Playwright smoke tests:
+
+```bash
+bash scripts/verify_all.sh
+```
+
 ## Production (Air-Gap)
 
 ```bash
@@ -53,9 +98,18 @@ docker compose -f deploy/docker-compose.yml up -d --build
 
 Only the Caddy reverse proxy is exposed. All other services live on an `internal: true` Docker network.
 
-## Benchmarks
+## Architecture
 
-See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for time to first token, sandbox latency, audit writes/s, and document search latency.
+```mermaid
+graph TD
+    User[User Browser] -->|HTTPS| Caddy[Caddy Reverse Proxy]
+    Caddy -->|HTTP| Frontend[Frontend (React + Vite)]
+    Caddy -->|HTTP| Backend[Backend (FastAPI)]
+    Backend -->|HTTP| Ollama[(Ollama/vLLM Model Server)]
+    Backend -->|Docker API| Docker[Docker Sandbox Container]
+    Backend -->|SQL| Postgres[(PostgreSQL + pgvector)]
+    Frontend -->|API Calls| Backend
+```
 
 ## Roadmap
 
@@ -66,12 +120,3 @@ See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for time to first token, sandbox la
 ## License
 
 MIT — see [LICENSE](LICENSE).
-
-## Known Limitations
-
-- Docker Desktop required for sandbox isolation on macOS
-- SQLite dev database has no append-only enforcement (Postgres role-based protection available in production)
-- Audit HMAC key is optional; plain SHA-256 is used when `AUDIT_HMAC_KEY` is not set
-- Small local model (llama3.1:8b) limits code generation quality
-- Single-node deployment only
-- Not independently audited
