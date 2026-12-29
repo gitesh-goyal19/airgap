@@ -61,6 +61,65 @@ STAGE 0 - Truth and baseline
   at every gate.
 
 STAGE 1 - Data isolation (the known chat bug plus a full sweep)
+
+BATCH T - Program input and output
+T1. The stdin box must always be visible (never cut off): label "Program input,
+    one value per line", placeholder "3" newline "4", kept per tab while the tab
+    is open. If stdin is empty and the source contains cin >>, input(, scanf,
+    getline or fgets, show a hint above the output: "This program reads input.
+    Type values in Program input, then Run." Do not block Run.
+T2. Output panel: preserve whitespace and newlines (pre-wrap), stdout and stderr in
+    different colors, exit code and duration, Copy and Clear buttons.
+T3. Chat display: do not show the language word or the "// path:" line inside the
+    code block (show the file name in the block header instead); do not render an
+    empty code block; check horizontal overflow at 1440x900 and 900x700 so
+    nothing is cut off at the right edge (topbar user name, chat header buttons).
+T4. Tests: sum.cpp with stdin "3\n4\n" prints "Sum: 7"; empty stdin shows the
+    hint; a Playwright check on the layout with getBoundingClientRect (no element
+    wider than the viewport).
+
+BATCH A - Automatic file creation (opt-in)
+A1. Setting "Auto-create files" in the code chat header, default OFF, per user.
+    Server policy CODE_AUTO_APPLY=allowed|disabled (default allowed in dev),
+    exposed via /features/me. If disabled, the toggle is hidden AND the server
+    rejects auto requests with 403.
+A2. When ON and a reply has finished completely (closing fence present, not
+    stopped, not truncated): every proposal with a NEW path is created
+    automatically through the existing write path (PUT ...?from_proposal=1&auto=1).
+    Max 5 files per reply (a notice if more). Existing paths are NEVER overwritten
+    automatically: they keep the diff card. A second toggle "Auto-apply edits"
+    (default OFF) may apply edits only after taking a snapshot and offering Undo.
+A3. Safety: same safe_resolve; reject hidden paths and dotfiles (.env, .git),
+    paths outside the workspace, binary or executable extensions, anything over the
+    size limit; a 409 falls back to the card. Never auto-create from a file the
+    user only @mentioned (only from the assistant reply).
+A4. Idempotency: proposals are keyed by message id + proposal index. Reload,
+    history reopen, regenerate and stream retry must NOT create files again. Persist
+    the applied state.
+A5. UI: after auto-create show one compact line per file: "Created src/sum.cpp
+    [Open] [Undo]". The first created file opens in the editor and the explorer
+    refreshes. Undo deletes the file only if it is unchanged since creation.
+A6. Audit: reuse the proposal-accepted action with source=auto, workspace_id and
+    path only. Never content.
+A7. Tests: toggle off creates nothing; on creates the file without a click exactly
+    once; reload does not recreate; truncated or stopped reply creates nothing; 6
+    proposals create 5; existing path is not overwritten; ".env" and "../x" are
+    rejected; Undo works only for an unchanged file; policy disabled hides the
+    toggle and returns 403 for auto=1; audit row has no content; another user cannot
+    auto-create in my workspace.
+A8. Playwright (fixed reply, no live model): toggle on, reply with two files, both
+    appear in the explorer without a click, open and run sum.cpp with stdin.
+
+BATCH A2 (OPTIONAL, only if time): "Auto-run and fix" toggle, default OFF. After an
+auto-created runnable file, run it in the sandbox with the stdin box content, send
+stdout/stderr (max 4 KB) back to the model as a message, let it fix the file, max 3
+rounds, a Stop button, every round visible in the chat. Say plainly in the report
+that the 8b model is unreliable at this.
+
+GATE BATCH: verify_all.sh all PASS, update docs, commit locally, report, then
+continue to the next batch.
+
+STAGE 1 - Data isolation (the known chat bug plus a full sweep)
 - Chats get an owner column (username, indexed), set on create. GET /chats lists
   only the caller's chats. GET /chats/{id}, POST /chat with an existing chat_id,
   edit/regenerate/delete: foreign or missing chat = the same 404. Legacy chats
