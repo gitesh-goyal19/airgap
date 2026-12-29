@@ -55,9 +55,9 @@ def put_file(ws_id, path, content, headers):
                       json={"path": path, "content": content}, headers=headers)
 
 
-def run_file(ws_id, path, headers):
+def run_file(ws_id, path, headers, stdin=""):
     return client.post(f"/workspaces/{ws_id}/run",
-                       json={"path": path}, headers=headers)
+                       json={"path": path, "stdin": stdin}, headers=headers)
 
 
 def audit_rows(headers, action=None):
@@ -247,3 +247,42 @@ def test_network_blocked_inside_container(admin_headers, make_employee):
     assert body["exit_code"] != 0, f"network should be blocked, got {body}"
     assert body["stderr"] or "error" in body["stdout"].lower(), \
         f"expected network error, got {body}"
+
+def test_python_stdin(admin_headers, make_employee):
+    """Python script reading from stdin."""
+    u = make_employee(granted=True)
+    ws_id = mkws(u)
+    put_file(ws_id, "echo.py",
+             "import sys\nprint(sys.stdin.read().strip())",
+             u.headers)
+    r = run_file(ws_id, "echo.py", u.headers, stdin="hello stdin\n")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["exit_code"] == 0, f"non-zero exit: {body}"
+    assert "hello stdin" in body["stdout"], f"stdin not passed: {body}"
+
+
+def test_cpp_stdin_sum(admin_headers, make_employee):
+    """C++ sum program reading two integers from stdin."""
+    u = make_employee(granted=True)
+    ws_id = mkws(u)
+    put_file(ws_id, "sum.cpp",
+             '#include <iostream>\nint main() { int a, b; std::cin >> a >> b; std::cout << "Sum: " << (a + b) << std::endl; return 0; }',
+             u.headers)
+    r = run_file(ws_id, "sum.cpp", u.headers, stdin="3\n4\n")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["exit_code"] == 0, f"non-zero exit: {body}"
+    assert "Sum: 7" in body["stdout"], f"expected sum 7: {body}"
+
+
+def test_empty_stdin_no_hint_needed(admin_headers, make_employee):
+    """Program without stdin reading code does not need stdin."""
+    u = make_employee(granted=True)
+    ws_id = mkws(u)
+    put_file(ws_id, "hello.py", "print('hello')", u.headers)
+    r = run_file(ws_id, "hello.py", u.headers, stdin="")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["exit_code"] == 0, f"non-zero exit: {body}"
+    assert "hello" in body["stdout"], f"expected hello: {body}"
