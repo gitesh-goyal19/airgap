@@ -40,7 +40,7 @@ Offline-first desktop/browser use at 1440x900 and down to 900px-wide windows. Da
 
 ## Evidence on Hand
 
-- Existing code at /Users/giteshgoyal/Desktop/aIrGap (frontend/src/, backend/app/, deploy/, docs/)
+- Existing code at <project> (frontend/src/, backend/app/, deploy/, docs/)
 - WORKFLOW.md, AGENTS.md, DECISIONS.md, CODE_WORKSPACE_PROGRESS.md describe current state
 
 ## Product Principles

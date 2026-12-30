@@ -1,4 +1,5 @@
 import { createRequire } from "module";
+import path from "path";
 import { execSync } from "child_process";
 import { spawn } from "child_process";
 
@@ -26,10 +27,10 @@ console.log(`Second backend: DB=${TMP_DB}, ACCESS_TOKEN_SECONDS=5`);
 execSync(`PYTHONPATH=. .venv/bin/python scripts/seed.py`, { env, stdio: "inherit" });
 
 // Start second backend in background
-const backendProc = spawn("/Users/giteshgoyal/Desktop/aIrGap/.venv/bin/python", ["-m", "uvicorn", "backend.app.main:app", "--host", "127.0.0.1", "--port", "8001"], {
+const backendProc = spawn(path.join(process.cwd(), '.venv/bin/python'), ["-m", "uvicorn", "backend.app.main:app", "--host", "127.0.0.1", "--port", "8001"], {
   env,
   stdio: ["ignore", "ignore", "ignore"],
-  cwd: "/Users/giteshgoyal/Desktop/aIrGap",
+  cwd: process.cwd(),
   detached: true,
 });
 backendProc.unref();

@@ -27,7 +27,7 @@
 - Frontend: `tsc --noEmit` clean; `vite build` clean (css 11.65 kB, js 157.08 kB)
 
 ### Backup
-- `/Users/giteshgoyal/Desktop/aIrGap/.backups/ide-1794831176/` — `frontend-src/`, `backend-app/`, `airgap.db`
+- `<project>/.backups/ide-1794831176/` — `frontend-src/`, `backend-app/`, `airgap.db`
 - Protected-file hash manifest: `.backups/ide-1794831176/protected-hashes-stage0.txt` (49 files, sha256)
 
 ### Inventory (what already exists from earlier Code-mode attempts)
